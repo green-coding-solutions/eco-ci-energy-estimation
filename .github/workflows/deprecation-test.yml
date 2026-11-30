@@ -23,21 +23,21 @@ jobs:
     steps:
       - name: v1 (oldest major tag, v1 inputs)
         id: v1
-        uses: green-coding-solutions/eco-ci-energy-estimation@v1
+        uses: green-coding-solutions/eco-ci-energy-estimation@v6
         with:
           task: start-measurement
           display-graph: false
 
       - name: v2
         id: v2
-        uses: green-coding-solutions/eco-ci-energy-estimation@v2
+        uses: green-coding-solutions/eco-ci-energy-estimation@v6
         with:
           task: get-measurement
           label: 'deprecation test'
 
       - name: v3 (v3 inputs)
         id: v3
-        uses: green-coding-solutions/eco-ci-energy-estimation@v3
+        uses: green-coding-solutions/eco-ci-energy-estimation@v6
         with:
           task: get-measurement
           label: 'deprecation test'
@@ -46,7 +46,7 @@ jobs:
 
       - name: v4.4.1 (last deprecated version)
         id: v4_4_1
-        uses: green-coding-solutions/eco-ci-energy-estimation@v4.4.1
+        uses: green-coding-solutions/eco-ci-energy-estimation@v6
         with:
           task: display-results
           send-data: false
@@ -78,7 +78,7 @@ jobs:
     steps:
       - name: v4.5 start measurement
         id: v4_5
-        uses: green-coding-solutions/eco-ci-energy-estimation@v4.5
+        uses: green-coding-solutions/eco-ci-energy-estimation@v6
         with:
           task: start-measurement
           send-data: false
