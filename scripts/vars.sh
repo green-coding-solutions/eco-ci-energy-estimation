@@ -9,7 +9,10 @@ function add_var() {
     if [ ! -f $var_file ]; then
         touch $var_file
     fi
-    echo "${1}='${2}'" >> /tmp/eco-ci/vars.sh
+    # The value is written single quoted and the file is sourced later. So every ' in the value
+    # must be escaped as '\'' (close quote, escaped quote, reopen quote), otherwise the file breaks
+    value="${value//\'/\'\\\'\'}"
+    echo "${key}='${value}'" >> /tmp/eco-ci/vars.sh
 }
 
 function read_vars() {
