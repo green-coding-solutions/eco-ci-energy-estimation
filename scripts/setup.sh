@@ -135,10 +135,17 @@ function end_measurement {
 
 option="$1"
 
-if [[ "$option" == 'start_measurement' && $# -lt 19 ]]; then
-    echo "Error: Insufficient arguments provided. Listing supplied arguments:" >&2
+# start_measurement needs the option name + 22 arguments (see the forwarding below)
+if [[ "$option" == 'start_measurement' && $# -lt 23 ]]; then
+    echo "Error: Insufficient arguments provided. Expected 23 (including the option name) but got $#. Listing supplied arguments:" >&2
+    arg_index=0
     for arg in "$@"; do
-      echo "Argument: $arg"
+      arg_index=$((arg_index+1))
+      # Argument 17 is the grid intensity API token and 18 the GMT API token. Do not print secrets
+      if [[ $arg_index -eq 17 || $arg_index -eq 18 ]] && [[ -n "$arg" ]]; then
+        arg='***'
+      fi
+      echo "Argument ${arg_index}: $arg" >&2
     done
     exit 1
 fi

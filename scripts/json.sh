@@ -34,19 +34,12 @@ function add_to_json_file() {
     local power="$5"
     local time="$6"
 
-    # Define the data point to add to the JSON file
-    local NEW_STEP=$(cat <<EOM
-    {
-        "label": "${label}",
-        "cpu_avg_percent": "${cpu}",
-        "energy_joules": "${energy}",
-        "power_avg_watts": "${power}",
-        "time": "${time}"
-    }
-EOM
-    )
-
-    jq --argjson newstep "$NEW_STEP" '.steps += [$newstep]' "$file" > /tmp/eco-ci/tmp.$$.json && mv /tmp/eco-ci/tmp.$$.json "$file"
+    # Values are passed with --arg, so jq escapes them. Labels can contain " or \ (e.g. on GitLab / Jenkins).
+    # No `&&` here, so that a jq error fails the script under set -e instead of silently dropping the step
+    jq --arg label "${label}" --arg cpu "${cpu}" --arg energy "${energy}" --arg power "${power}" --arg time "${time}" \
+        '.steps += [{"label": $label, "cpu_avg_percent": $cpu, "energy_joules": $energy, "power_avg_watts": $power, "time": $time}]' \
+        "$file" > /tmp/eco-ci/tmp.$$.json
+    mv /tmp/eco-ci/tmp.$$.json "$file"
 
     # Remove all line breaks
     tr -d '\n' < "$file" > /tmp/eco-ci/temp-lap-data.json && mv /tmp/eco-ci/temp-lap-data.json "$file"

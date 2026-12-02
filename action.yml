@@ -149,7 +149,13 @@ runs:
         workflow_name="${WORKFLOW_NAME}"
 
         if [[ "${SEND_DATA}" == 'true' ]]; then
-          workflow_id=$(curl -s -H "Authorization: Bearer ${GH_TOKEN}" "${GH_API_BASE}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" | jq -r .workflow_id)
+          # On API errors (e.g. missing 'actions: read' permission) the response has no workflow_id and jq would return "null".
+          # `// empty` turns that into an empty string and `|| true` keeps a failing curl from aborting the step,
+          # so the not_set fallback below applies in both cases
+          workflow_id=$(curl -s -H "Authorization: Bearer ${GH_TOKEN}" "${GH_API_BASE}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" | jq -r '.workflow_id // empty' || true)
+          if [[ -z "${workflow_id}" ]]; then
+            echo "::warning::Eco CI could not get the workflow ID from the GitHub API (${GH_API_BASE}). Using 'not_set'. In private repositories the job needs the 'actions: read' permission."
+          fi
         fi
 
         workflow_id=${workflow_id:-"not_set"}
