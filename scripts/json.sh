@@ -7,10 +7,10 @@ read_vars
 function create_json_file() {
     local file="$1"
 
-    local run_id_enc=$( echo ${ECO_CI_RUN_ID} | jq -Rr @uri)
-    local workflow_id_enc=$( echo ${ECO_CI_WORKFLOW_ID} | jq -Rr @uri)
-    local branch_enc=$( echo ${ECO_CI_BRANCH} | jq -Rr @uri)
-    local repo_enc=$( echo ${ECO_CI_REPOSITORY} | jq -Rr @uri)
+    local run_id_enc=$(printf '%s\n' "${ECO_CI_RUN_ID}" | jq -Rr @uri)
+    local workflow_id_enc=$(printf '%s\n' "${ECO_CI_WORKFLOW_ID}" | jq -Rr @uri)
+    local branch_enc=$(printf '%s\n' "${ECO_CI_BRANCH}" | jq -Rr @uri)
+    local repo_enc=$(printf '%s\n' "${ECO_CI_REPOSITORY}" | jq -Rr @uri)
 
     cat > "$file" << EOF
     {

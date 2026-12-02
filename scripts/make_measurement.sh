@@ -159,7 +159,7 @@ function make_measurement() {
 
             local tags_as_json_list=''
             if [[ "$ECO_CI_FILTER_TAGS" != '' ]]; then # prevent sending [""] array if empty
-              tags_as_json_list=$(echo  $ECO_CI_FILTER_TAGS | jq -Rr @json | sed 's/,/\",\"/g' )
+              tags_as_json_list=$(printf '%s\n' "${ECO_CI_FILTER_TAGS}" | jq -Rr @json | sed 's/,/\",\"/g' )
             fi
 
 
@@ -170,20 +170,20 @@ function make_measurement() {
                 -H "X-Authentication: ${ECO_CI_GMT_API_TOKEN}" \
                 -d "{
                 \"energy_uj\":${energy_uj},
-                \"cpu\": $(echo $ECO_CI_MODEL_NAME | jq -Rr @json),
+                \"cpu\": $(printf '%s\n' "${ECO_CI_MODEL_NAME}" | jq -Rr @json),
                 \"commit_hash\":\"${ECO_CI_COMMIT_HASH}\",
                 \"repo\":\"${ECO_CI_REPOSITORY}\",
                 \"branch\":\"${ECO_CI_BRANCH}\",
                 \"workflow_id\":\"${ECO_CI_WORKFLOW_ID}\",
                 \"run_id\":\"${ECO_CI_RUN_ID}\",
-                \"label\": $(echo $label | jq -Rr @json),
+                \"label\": $(printf '%s\n' "${label}" | jq -Rr @json),
                 \"source\":\"${ECO_CI_SOURCE}\",
                 \"cpu_util_avg\":${cpu_avg},
                 \"duration_us\":${step_time_us},
-                \"workflow_name\": $(echo $ECO_CI_WORKFLOW_NAME | jq -Rr @json),
-                \"filter_type\": $(echo $ECO_CI_FILTER_TYPE | jq -Rr @json),
-                \"filter_project\": $(echo $ECO_CI_FILTER_PROJECT | jq -Rr @json) ,
-                \"filter_machine\": $(echo $ECO_CI_FILTER_MACHINE | jq -Rr @json),
+                \"workflow_name\": $(printf '%s\n' "${ECO_CI_WORKFLOW_NAME}" | jq -Rr @json),
+                \"filter_type\": $(printf '%s\n' "${ECO_CI_FILTER_TYPE}" | jq -Rr @json),
+                \"filter_project\": $(printf '%s\n' "${ECO_CI_FILTER_PROJECT}" | jq -Rr @json) ,
+                \"filter_machine\": $(printf '%s\n' "${ECO_CI_FILTER_MACHINE}" | jq -Rr @json),
                 \"filter_tags\":[${tags_as_json_list}],
                 \"lat\":\"${ECO_CI_GEO_LAT:-""}\",
                 \"lon\":\"${ECO_CI_GEO_LON:-""}\",
@@ -196,7 +196,7 @@ function make_measurement() {
                 \"cpu_arch\":\"${ECO_CI_CPU_ARCH:-"b"}\",
                 \"job_id\":\"${ECO_CI_JOB_ID:-"c"}\",
                 \"version\":\"${ECO_CI_VERSION:-"c"}\",
-                \"note\":  $(echo $ECO_CI_STEP_NOTE | jq -Rr @json)
+                \"note\":  $(printf '%s\n' "${ECO_CI_STEP_NOTE}" | jq -Rr @json)
             }" 2>&1 || true)
 
             local http_code=$(echo "$curl_response" | tail -n 1)
