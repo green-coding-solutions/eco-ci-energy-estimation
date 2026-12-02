@@ -5,17 +5,41 @@ set -euo pipefail
 source "$(dirname "$0")/vars.sh"
 read_vars
 
-# Writes one metric line to the job output and to the GitLab metrics report.
+# List of metrics (name / value pairs). They are always written to metrics.txt and, for GitLab,
+# also shown as the text table. An empty name marks a separator, which is only used in the text table.
+metric_names=()
+metric_values=()
+
+function add_metric {
+    metric_names+=("$1")
+    metric_values+=("$2")
+}
+
+# Writes all metrics to metrics.txt in the format of the GitLab metrics report ("name:" value).
 # GitLab parses metrics.txt with `line.gsub(/#.*$/, '').shellsplit`. A '#' cuts the line and leaves an
 # unmatched quote, which makes GitLab reject the whole report. '"' and '\' also break the quoted name.
 # So these characters are removed from the name in metrics.txt only.
-function write_gitlab_metric {
+function write_metrics_file {
+    local metrics_file="$1"
+    local i
+    for i in "${!metric_names[@]}"; do
+        if [[ -n "${metric_names[$i]}" ]]; then
+            echo "\"$(echo "${metric_names[$i]}" | tr -d '#"\\'):\" ${metric_values[$i]}" >> "${metrics_file}"
+        fi
+    done
+}
+
+# Writes all metrics as text table to the job output. This is the table format used for GitLab.
+function write_metrics_text_table {
     local output_file="$1"
-    local metrics_file="$2"
-    local name="$3"
-    local value="$4"
-    echo "\"${name}:\" ${value}" | tee -a "${output_file}"
-    echo "\"$(echo "${name}" | tr -d '#"\\'):\" ${value}" >> "${metrics_file}"
+    local i
+    for i in "${!metric_names[@]}"; do
+        if [[ -n "${metric_names[$i]}" ]]; then
+            echo "\"${metric_names[$i]}:\" ${metric_values[$i]}" | tee -a "${output_file}"
+        else
+            echo "----------------" >> "${output_file}"
+        fi
+    done
 }
 
 function display_results {
@@ -37,7 +61,7 @@ function display_results {
 	local tmp_dir='/tmp/eco-ci'
 	local output="${tmp_dir}/output.txt"
     local output_pr="${tmp_dir}/output-pr.txt"
-    local gitlab_metrics_file="${tmp_dir}/metrics.txt" # only available in gitlab instances
+    local metrics_file="${tmp_dir}/metrics.txt" # GitLab metrics report format. GitLab uses it as artifact
 
     if [[ $(wc -l < /tmp/eco-ci/energy-total.txt) -eq 0 ]]; then
         echo 'Could not display table as no measurement data was present!' >&2
@@ -60,58 +84,54 @@ function display_results {
         total_cpu_avg_weighted=$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG \$ECO_CI_MEASUREMENT_${i}_TIME $total_cpu_avg_weighted | awk '{printf "%.2f", ($1 * $2) + $3}')
     done
 
-    # Needed for the table and for the JSON output, so computed independently of display_table
     local total_power_avg=$(echo "${total_energy} ${total_time_s}" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0) }')
     local cpu_avg_weighted=$(echo "${total_cpu_avg_weighted} ${total_time_s}" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0) }')
 
+    local eco_ci_total_energy_overhead=$(echo "${total_energy_with_overhead} ${total_energy}" | awk '{printf "%.2f", $1 - $2}')
+    local eco_ci_total_time_s_overhead=$(echo "${total_time_s_with_overhead} ${total_time_s}" | awk '{printf "%.2f", $1 - $2}')
+    local eco_ci_total_power_overhead=$(echo "${eco_ci_total_energy_overhead} ${eco_ci_total_time_s_overhead}" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0)}')
+
+    local display_total_energy=$(echo "${total_energy} ${energy_divisor}" | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
+    local display_eco_ci_energy_overhead=$(echo "${eco_ci_total_energy_overhead} ${energy_divisor}" | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
+
+    ## Metrics: always written to metrics.txt, for every source
+    # CI_JOB_NAME is set by GitLab, GITHUB_JOB by GitHub
+    local metrics_job_name="${CI_JOB_NAME:-${GITHUB_JOB:-Eco CI}}"
+    for (( i=1; i<=$ECO_CI_MEASUREMENT_COUNT; i++ )); do
+        local display_energy_i=$(eval echo \$ECO_CI_MEASUREMENT_${i}_ENERGY ${energy_divisor} | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
+        local metric_prefix="${metrics_job_name}: Label: $(eval echo \$ECO_CI_MEASUREMENT_${i}_LABEL)"
+        add_metric "${metric_prefix}: Energy Used [${energy_unit_label}]" "${display_energy_i}"
+        add_metric "${metric_prefix}: Avg. CPU Utilization" "$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG)"
+        add_metric "${metric_prefix}: Avg. Power [Watts]" "$(eval echo \$ECO_CI_MEASUREMENT_${i}_POWER_AVG)"
+        add_metric "${metric_prefix}: Duration [seconds]" "$(eval echo \$ECO_CI_MEASUREMENT_${i}_TIME)"
+        add_metric '' '' # separator
+    done
+    add_metric "${metrics_job_name}: Energy [${energy_unit_label}]" "${display_total_energy}"
+    add_metric "${metrics_job_name}: Avg. CPU Utilization" "${cpu_avg_weighted}"
+    add_metric "${metrics_job_name}: Avg. Power [Watts]" "${total_power_avg}"
+    add_metric "${metrics_job_name}: Duration [seconds]" "${total_time_s}"
+    add_metric '' '' # separator
+    add_metric "${metrics_job_name}: Overhead from Eco CI - Energy [${energy_unit_label}]" "${display_eco_ci_energy_overhead}"
+    add_metric "${metrics_job_name}: Overhead from Eco CI - Avg. Power [Watts]" "${eco_ci_total_power_overhead}"
+    add_metric "${metrics_job_name}: Overhead from Eco CI - Duration [seconds]" "${eco_ci_total_time_s_overhead}"
+
+    write_metrics_file "${metrics_file}"
+
+    ## Table: only if display_table is on. GitLab gets the metrics as text, all others an HTML table
     if [[ "${display_table}" == 'true' ]]; then
-        ## Used for the main output display for github (step summary) / gitlab (artifacts)
-
-        if [[ "$ECO_CI_SOURCE" != 'gitlab' ]]; then
-                echo "Eco CI Output [RUN-ID: ${ECO_CI_RUN_ID}]: " >> $output_pr
-                echo '<table>' | tee -a $output $output_pr
-                echo "<tr><th>Label</th><th>🖥 avg. CPU utilization [%]</th><th>🔋 Total Energy [${energy_unit_label}]</th><th>🔌 avg. Power [Watts]</th><th>Duration [Seconds]</th></tr>" | tee -a $output $output_pr
-                echo '<tr><td colspan="5" style="text-align:center"></td></tr>' | tee -a $output $output_pr
-        fi
-
-        # we iterate here again, although we iterated above over the same data structure already
-        # This is for better code structuring as otherwise we had to multiple time check for display_table and
-        # construct the table with a lot of guard clauses
-        for (( i=1; i<=$ECO_CI_MEASUREMENT_COUNT; i++ )); do
-            local raw_energy_i=$(eval echo \$ECO_CI_MEASUREMENT_${i}_ENERGY)
-            local display_energy_i=$(echo "${raw_energy_i} ${energy_divisor}" | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
-            if [[ "$ECO_CI_SOURCE" == 'gitlab' ]]; then
-                    # CI_JOB_NAME is a set variable by GitLab
-                    local metric_prefix="${CI_JOB_NAME}: Label: $(eval echo \$ECO_CI_MEASUREMENT_${i}_LABEL)"
-                    write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${metric_prefix}: Energy Used [${energy_unit_label}]" "${display_energy_i}"
-                    write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${metric_prefix}: Avg. CPU Utilization" "$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG)"
-                    write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${metric_prefix}: Avg. Power [Watts]" "$(eval echo \$ECO_CI_MEASUREMENT_${i}_POWER_AVG)"
-                    write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${metric_prefix}: Duration [seconds]" "$(eval echo \$ECO_CI_MEASUREMENT_${i}_TIME)"
-                    echo "----------------" >> $output
-            else
-                echo "<tr><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_LABEL)</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG)</td><td>${display_energy_i}</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_POWER_AVG)</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_TIME)</td></tr>" | tee -a $output $output_pr
-            fi
-        done
-
-        local eco_ci_total_energy_overhead=$(echo "${total_energy_with_overhead} ${total_energy}" | awk '{printf "%.2f", $1 - $2}')
-        local eco_ci_total_time_s_overhead=$(echo "${total_time_s_with_overhead} ${total_time_s}" | awk '{printf "%.2f", $1 - $2}')
-        local eco_ci_total_power_overhead=$(echo "${eco_ci_total_energy_overhead} ${eco_ci_total_time_s_overhead}" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0)}')
-
-        local display_total_energy=$(echo "${total_energy} ${energy_divisor}" | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
-        local display_eco_ci_energy_overhead=$(echo "${eco_ci_total_energy_overhead} ${energy_divisor}" | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
-
         if [[ "$ECO_CI_SOURCE" == 'gitlab' ]]; then
-            # CI_JOB_NAME is a set variable by GitLab
-            write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${CI_JOB_NAME}: Energy [${energy_unit_label}]" "${display_total_energy}"
-            write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${CI_JOB_NAME}: Avg. CPU Utilization" "${cpu_avg_weighted}"
-            write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${CI_JOB_NAME}: Avg. Power [Watts]" "${total_power_avg}"
-            write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${CI_JOB_NAME}: Duration [seconds]" "${total_time_s}"
-            echo "----------------" >> $output
-            write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${CI_JOB_NAME}: Overhead from Eco CI - Energy [${energy_unit_label}]" "${display_eco_ci_energy_overhead}"
-            write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${CI_JOB_NAME}: Overhead from Eco CI - Avg. Power [Watts]" "${eco_ci_total_power_overhead}"
-            write_gitlab_metric "${output}" "${gitlab_metrics_file}" "${CI_JOB_NAME}: Overhead from Eco CI - Duration [seconds]" "${eco_ci_total_time_s_overhead}"
-
+            write_metrics_text_table "${output}"
         else
+            echo "Eco CI Output [RUN-ID: ${ECO_CI_RUN_ID}]: " >> $output_pr
+            echo '<table>' | tee -a $output $output_pr
+            echo "<tr><th>Label</th><th>🖥 avg. CPU utilization [%]</th><th>🔋 Total Energy [${energy_unit_label}]</th><th>🔌 avg. Power [Watts]</th><th>Duration [Seconds]</th></tr>" | tee -a $output $output_pr
+            echo '<tr><td colspan="5" style="text-align:center"></td></tr>' | tee -a $output $output_pr
+
+            for (( i=1; i<=$ECO_CI_MEASUREMENT_COUNT; i++ )); do
+                local display_energy_i=$(eval echo \$ECO_CI_MEASUREMENT_${i}_ENERGY ${energy_divisor} | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
+                echo "<tr><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_LABEL)</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG)</td><td>${display_energy_i}</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_POWER_AVG)</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_TIME)</td></tr>" | tee -a $output $output_pr
+            done
+
             echo '<tr><td colspan="5" style="text-align:center"></td></tr>' | tee -a $output $output_pr
             echo "<tr><td>Total Run</td><td>${cpu_avg_weighted}</td><td>${display_total_energy}</td><td>${total_power_avg}</td><td>${total_time_s}</td></tr>" | tee -a $output $output_pr
             echo '<tr><td colspan="5" style="text-align:center"></td></tr>' | tee -a $output $output_pr
