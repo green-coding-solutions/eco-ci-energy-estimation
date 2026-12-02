@@ -111,37 +111,62 @@ runs:
     - id: guard
       if: inputs.task != 'start-measurement' && inputs.task != 'get-measurement' && inputs.task != 'display-results'
       shell: bash
+      env:
+        TASK: ${{ inputs.task }}
       run: |
           echo 'Please call the Eco CI Energy Estimation with a valid task name: start-measurement, get-measurement, or display-results' >> $GITHUB_STEP_SUMMARY
-          echo "Eco CI task was called with ${{inputs.task}} instead" >> $GITHUB_STEP_SUMMARY
+          echo "Eco CI task was called with ${TASK} instead" >> $GITHUB_STEP_SUMMARY
           fail('Invalid task name specified')
 
     - id: start-measurement
       if: inputs.task == 'start-measurement'
       name: Starting measurement
       shell: bash
+      # Inputs are passed via env and not interpolated as expressions into the script,
+      # so quotes or $() in values cannot break or inject into the shell script
+      env:
+        WORKFLOW_NAME: ${{ github.workflow }}
+        GH_TOKEN: ${{ github.token }}
+        GH_API_BASE: ${{ inputs.gh-api-base }}
+        MACHINE_POWER_DATA: ${{ inputs.machine-power-data }}
+        BRANCH: ${{ inputs.branch }}
+        SEND_DATA: ${{ inputs.send-data }}
+        FILTER_TYPE: ${{ inputs.type }}
+        FILTER_PROJECT: ${{ inputs.project }}
+        FILTER_MACHINE: ${{ inputs.machine }}
+        FILTER_TAGS: ${{ inputs.tags }}
+        CO2_CALCULATION_METHOD: ${{ inputs.co2-calculation-method }}
+        CO2_GRID_INTENSITY_CONSTANT: ${{ inputs.co2-grid-intensity-constant }}
+        CO2_GRID_INTENSITY_API_TOKEN: ${{ inputs.co2-grid-intensity-api-token }}
+        GMT_API_TOKEN: ${{ inputs.gmt-api-token }}
+        JSON_OUTPUT: ${{ inputs.json-output }}
+        API_ENDPOINT_ADD: ${{ inputs.api-endpoint-add }}
+        API_ENDPOINT_BADGE_GET: ${{ inputs.api-endpoint-badge-get }}
+        DASHBOARD_URL: ${{ inputs.dashboard-url }}
+        JOB_ID: ${{ inputs.job-id }}
       run: |
-        workflow_id="${{github.workflow}}"
-        workflow_name="${{github.workflow}}"
+        workflow_id="${WORKFLOW_NAME}"
+        workflow_name="${WORKFLOW_NAME}"
 
-        if ${{inputs.send-data}}; then
-          workflow_id=$(curl -s -H "Authorization: Bearer ${{github.token}}" ${{ inputs.gh-api-base }}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }} | jq -r .workflow_id)
+        if [[ "${SEND_DATA}" == 'true' ]]; then
+          workflow_id=$(curl -s -H "Authorization: Bearer ${GH_TOKEN}" "${GH_API_BASE}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" | jq -r .workflow_id)
         fi
 
         workflow_id=${workflow_id:-"not_set"}
         workflow_name=${workflow_name:-"not_set"}
 
-        ${{github.action_path}}/scripts/setup.sh start_measurement "${{inputs.machine-power-data}}" "${{ github.run_id }}" "${{inputs.branch}}" "${{ github.repository }}" "$workflow_id" "$workflow_name" "${{ github.sha }}" "github" "${{ inputs.send-data }}" "${{ inputs.type }}" "${{ inputs.project }}" "${{ inputs.machine }}" "${{ inputs.tags }}" "${{ inputs.co2-calculation-method }}" "${{ inputs.co2-grid-intensity-constant }}" "${{ inputs.co2-grid-intensity-api-token }}" "${{ inputs.gmt-api-token }}" "${{ inputs.json-output }}" "${{ inputs.api-endpoint-add }}" "${{ inputs.api-endpoint-badge-get }}" "${{ inputs.dashboard-url }}" "${{ inputs.job-id }}"
+        ${{github.action_path}}/scripts/setup.sh start_measurement "${MACHINE_POWER_DATA}" "${{ github.run_id }}" "${BRANCH}" "${{ github.repository }}" "$workflow_id" "$workflow_name" "${{ github.sha }}" "github" "${SEND_DATA}" "${FILTER_TYPE}" "${FILTER_PROJECT}" "${FILTER_MACHINE}" "${FILTER_TAGS}" "${CO2_CALCULATION_METHOD}" "${CO2_GRID_INTENSITY_CONSTANT}" "${CO2_GRID_INTENSITY_API_TOKEN}" "${GMT_API_TOKEN}" "${JSON_OUTPUT}" "${API_ENDPOINT_ADD}" "${API_ENDPOINT_BADGE_GET}" "${DASHBOARD_URL}" "${JOB_ID}"
 
     - if:  inputs.task == 'get-measurement'
       id: run-lap-model
       name: Running estimation model
       env:
         NAME: ${{ github.workflow }}
+        # Passed via env, so quotes in the label cannot break or inject into the shell script
+        LABEL: ${{ contains(inputs.label, '"') && 'No quotes allowed in labels' || inputs.label }}
       shell: bash
       run: |
-        label='${{ contains(inputs.label, '"') && 'No quotes allowed in labels' || inputs.label }}'
-        label_cleaned=$(echo "$label" | tr -d "$&;\'")
+        label_cleaned=$(echo "$LABEL" | tr -d "$&;\'")
         echo "Cleaned label: $label_cleaned"
         "${{ github.action_path }}/scripts/make_measurement.sh" make_measurement "$label_cleaned"
         data_file="/tmp/test.bash"
@@ -153,15 +178,20 @@ runs:
       name: get estimation for total energy
       id: run-total-model
       shell: bash
+      env:
+        DISPLAY_TABLE: ${{ inputs.display-table }}
+        DISPLAY_BADGE: ${{ inputs.display-badge }}
+        DISPLAY_UNIT: ${{ inputs.display-unit }}
+        PR_COMMENT: ${{ inputs.pr-comment }}
       run: |
-        ${{github.action_path}}/scripts/display_results.sh display_results "${{inputs.display-table}}" "${{inputs.display-badge}}" "${{inputs.display-unit}}"
+        ${{github.action_path}}/scripts/display_results.sh display_results "${DISPLAY_TABLE}" "${DISPLAY_BADGE}" "${DISPLAY_UNIT}"
         cat "/tmp/eco-ci/output.txt" >> $GITHUB_STEP_SUMMARY
         total_data_file="/tmp/eco-ci/total-data.json"
         if [[ -e $total_data_file ]]; then
           echo "data-total-json=$(cat $total_data_file)" >> $GITHUB_OUTPUT
         fi
         echo "Checking if PR comment is needed"
-        echo "inputs.pr-comment: ${{ inputs.pr-comment }}"
+        echo "inputs.pr-comment: ${PR_COMMENT}"
         echo "github.event_name: ${{ github.event_name }}"
 
 
@@ -172,9 +202,10 @@ runs:
       env:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         RUN_ID: ${{ github.run_id }}
+        GH_API_BASE: ${{ inputs.gh-api-base }}
       run: |
         echo 'Running PR-Comment task'
-        COMMENTS=$(curl -s -H  "Authorization: Bearer ${{github.token}}" "${{ inputs.gh-api-base }}/repos/${{ github.repository }}/issues/$PR_NUMBER/comments")
+        COMMENTS=$(curl -s -H  "Authorization: Bearer ${{github.token}}" "${GH_API_BASE}/repos/${{ github.repository }}/issues/$PR_NUMBER/comments")
 
         echo "$COMMENTS" | jq -c --arg username "github-actions[bot]" '.[] | select(.user.login == $username)' | while read -r comment; do
 
@@ -201,12 +232,12 @@ runs:
         $COMMENT_BODY
 
         </details>" '{"body": $body}')
-            curl -s -H "Authorization: Bearer ${{github.token}}" -X PATCH -d "$PAYLOAD" "${{ inputs.gh-api-base }}/repos/${{ github.repository }}/issues/comments/$COMMENT_ID"
+            curl -s -H "Authorization: Bearer ${{github.token}}" -X PATCH -d "$PAYLOAD" "${GH_API_BASE}/repos/${{ github.repository }}/issues/comments/$COMMENT_ID"
             echo "Comment $COMMENT_ID collapsed."
         done
 
         NEW_COMMENT=$(cat "/tmp/eco-ci/output-pr.txt" | jq -Rs '.')
-        API_URL="${{ inputs.gh-api-base }}/repos/${{ github.repository }}/issues/${PR_NUMBER}/comments"
+        API_URL="${GH_API_BASE}/repos/${{ github.repository }}/issues/${PR_NUMBER}/comments"
         curl -X POST -H "Authorization: Bearer ${{github.token}}" -d @- $API_URL <<EOF
         {
           "body": $NEW_COMMENT
