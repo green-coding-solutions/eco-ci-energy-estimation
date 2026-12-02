@@ -25,7 +25,7 @@ Integrations:
 ## Important Concepts
 
 - Every task runs in a separate process / CI step. All state lives in `/tmp/eco-ci/`.
-  `vars.sh` appends `KEY='value'` lines to `/tmp/eco-ci/vars.sh` and re-`source`s it, so values must not contain single quotes.
+  `vars.sh` appends `KEY='value'` lines to `/tmp/eco-ci/vars.sh` and re-`source`s it. Always write state through `add_var`, which escapes single quotes.
 - `setup.sh start_measurement` takes **22 positional arguments**. Adding or reordering one requires updating all callers in lockstep:
   - `action.yml`
   - `eco-ci-gitlab.yml`
