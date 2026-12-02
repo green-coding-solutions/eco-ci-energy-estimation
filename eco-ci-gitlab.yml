@@ -18,7 +18,7 @@ variables:
   ECO_CI_API_BADGE_GET: "https://api.green-coding.io/v1/ci/badge/get"
   ECO_CI_DASHBOARD_URL: "https://metrics.green-coding.io"
   ECO_CI_GMT_API_TOKEN: ""
-  ECO_CI_JOB_ID: ${CI_JOB_ID:-}
+  ECO_CI_JOB_ID: "" # defaults to CI_JOB_ID in .start_measurement
 
 .start_measurement:
     script:
@@ -32,6 +32,10 @@ variables:
             if [[ -d /tmp/eco-ci-repo ]]; then
                 rm -rf /tmp/eco-ci-repo
             fi
+            # CI_JOB_ID is resolved here in the shell and not in `variables:`. GitLab does not support
+            # ${VAR:-default} there and does not guarantee job-level persisted variables like CI_JOB_ID
+            ECO_CI_JOB_ID="${ECO_CI_JOB_ID:-${CI_JOB_ID:-}}"
+
             git clone --depth 1 --single-branch --branch "${ECO_CI_CLONE_BRANCH}" https://github.com/green-coding-solutions/eco-ci-energy-estimation /tmp/eco-ci-repo
 
             /tmp/eco-ci-repo/scripts/setup.sh start_measurement "${ECO_CI_MACHINE_POWER_DATA}" "${CI_PIPELINE_ID}" "${CI_COMMIT_REF_NAME}" "${CI_PROJECT_NAMESPACE}/${CI_PROJECT_NAME}" "${CI_PROJECT_ID}" "gitlab-ci.yml" "${CI_COMMIT_SHA}" "gitlab" "${ECO_CI_SEND_DATA}" "${ECO_CI_FILTER_TYPE}" "${ECO_CI_FILTER_PROJECT}" "${ECO_CI_FILTER_MACHINE}" "${ECO_CI_FILTER_TAGS}" "${ECO_CI_CO2_CALCULATION_METHOD}" "${ECO_CI_CO2_GRID_INTENSITY_CONSTANT}" "${ECO_CI_CO2_GRID_INTENSITY_API_TOKEN}" "${ECO_CI_GMT_API_TOKEN}" "${ECO_CI_JSON_OUTPUT}" "${ECO_CI_API_ENDPOINT_ADD}" "${ECO_CI_API_BADGE_GET}" "${ECO_CI_DASHBOARD_URL}" "${ECO_CI_JOB_ID}"
