@@ -60,6 +60,9 @@ function display_results {
         total_cpu_avg_weighted=$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG \$ECO_CI_MEASUREMENT_${i}_TIME $total_cpu_avg_weighted | awk '{printf "%.2f", ($1 * $2) + $3}')
     done
 
+    # Needed for the table and for the JSON output, so computed independently of display_table
+    local total_power_avg=$(echo "${total_energy} ${total_time_s}" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0) }')
+    local cpu_avg_weighted=$(echo "${total_cpu_avg_weighted} ${total_time_s}" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0) }')
 
     if [[ "${display_table}" == 'true' ]]; then
         ## Used for the main output display for github (step summary) / gitlab (artifacts)
@@ -89,9 +92,6 @@ function display_results {
                 echo "<tr><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_LABEL)</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG)</td><td>${display_energy_i}</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_POWER_AVG)</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_TIME)</td></tr>" | tee -a $output $output_pr
             fi
         done
-
-        local total_power_avg=$(echo "${total_energy} ${total_time_s}" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0) }')
-        local cpu_avg_weighted=$(echo "${total_cpu_avg_weighted} ${total_time_s}" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0) }')
 
         local eco_ci_total_energy_overhead=$(echo "${total_energy_with_overhead} ${total_energy}" | awk '{printf "%.2f", $1 - $2}')
         local eco_ci_total_time_s_overhead=$(echo "${total_time_s_with_overhead} ${total_time_s}" | awk '{printf "%.2f", $1 - $2}')
@@ -169,6 +169,12 @@ function display_results {
 
     if [[ "${ECO_CI_SEND_DATA}" == 'true' && "${display_badge}" == 'true' ]]; then
         echo -e "\nBadges for your README.md - See: [GMT CI Dashboard](${ECO_CI_DASHBOARD_URL}/ci.html?repo=${repo_enc}&branch=${branch_enc}&workflow=${ECO_CI_WORKFLOW_ID})" >> $output
+    fi
+
+    if [[ "${ECO_CI_JSON_OUTPUT}" == 'true' ]]; then
+        echo 'Create JSON total-data.json file'
+        source "$(dirname "$0")/json.sh"
+        create_total_json_file "${tmp_dir}/total-data.json" "${cpu_avg_weighted}" "${total_energy}" "${total_power_avg}" "${total_time_s}"
     fi
 }
 

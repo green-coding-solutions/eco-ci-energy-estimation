@@ -49,3 +49,6 @@ variables:
             if [[ -f /tmp/eco-ci/annotations.json ]]; then
                 cp /tmp/eco-ci/annotations.json "${CI_PROJECT_DIR}/eco-ci-annotations.json"
             fi
+            if [[ -f /tmp/eco-ci/total-data.json ]]; then
+                cp /tmp/eco-ci/total-data.json "${CI_PROJECT_DIR}/eco-ci-total-data.json"
+            fi

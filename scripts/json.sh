@@ -53,6 +53,22 @@ EOM
 
 }
 
+# Writes the total of the run. Format: run meta data and the TOTAL values as flat keys (no steps array)
+function create_total_json_file() {
+    local file="$1"
+    local cpu="$2"
+    local energy="$3"
+    local power="$4"
+    local time="$5"
+
+    create_json_file "$file"
+
+    jq -c --arg cpu "${cpu}" --arg energy "${energy}" --arg power "${power}" --arg time "${time}" \
+        'del(.steps) + {"label": "TOTAL", "cpu_avg_percent": $cpu, "energy_joules": $energy, "power_avg_watts": $power, "time": $time}' \
+        "$file" > /tmp/eco-ci/tmp.$$.json
+    mv /tmp/eco-ci/tmp.$$.json "$file"
+}
+
 option="$1"
 case $option in
   create_json_file)

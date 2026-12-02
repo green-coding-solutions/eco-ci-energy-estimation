@@ -54,28 +54,43 @@ jobs:
 
       - name: Assert node setup output is appropriate
         shell: bash
+        env:
+          # passed via env so that quotes in the JSON cannot break the script
+          OUTPUT: ${{ steps.data-node-setup.outputs.data-lap-json }}
+          EXPECTED_LABELS: '["node setup"]'
         run: |
           # setup
-          output='${{ steps.data-node-setup.outputs.data-lap-json }}'
-          required_label="node setup"
           required_fields=("repository" "branch" "workflow" "run_id" "steps")
           required_count=${#required_fields[@]}
           # assertions
-          if [ -z "$output" ]; then
+          if [ -z "$OUTPUT" ]; then
             echo "Output must not be empty"
             exit 1
           fi
-          fields_count=$(echo "$output" | jq 'keys | length')
+          fields_count=$(echo "$OUTPUT" | jq 'keys | length')
           if ! [ "${fields_count}" -eq "${required_count}" ]; then
             echo "output has ${fields_count} instead of ${required_count}"
             exit 1
           fi
           for field in "${required_fields[@]}"; do
-            if ! echo "$output" | jq -e --arg field "$field" 'has($field)' >/dev/null; then
+            if ! echo "$OUTPUT" | jq -e --arg field "$field" 'has($field)' >/dev/null; then
               echo "output is missing the field: $field"
               exit 1
             fi
           done
+          # every lap so far must be present, in order and with the given label
+          if ! echo "$OUTPUT" | jq -e --argjson labels "$EXPECTED_LABELS" '[.steps[].label] == $labels' >/dev/null; then
+            echo "step labels are $(echo "$OUTPUT" | jq -c '[.steps[].label]') instead of ${EXPECTED_LABELS}"
+            exit 1
+          fi
+          # every step must have exactly the step fields with numeric values. energy and time must be > 0
+          if ! echo "$OUTPUT" | jq -e 'all(.steps[];
+              (keys == ["cpu_avg_percent", "energy_joules", "label", "power_avg_watts", "time"])
+              and ([.cpu_avg_percent, .energy_joules, .power_avg_watts, .time] | all(test("^[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?$")))
+              and (.energy_joules | tonumber) > 0 and (.time | tonumber) > 0)' >/dev/null; then
+            echo "steps have missing fields or invalid values: $(echo "$OUTPUT" | jq -c '.steps')"
+            exit 1
+          fi
 
       - name: Wait before the next step
         run: sleep 10
@@ -93,30 +108,46 @@ jobs:
 
       - name: Assert sleep output is appropriate
         shell: bash
+        env:
+          # passed via env so that quotes in the JSON cannot break the script
+          OUTPUT: ${{ steps.data-sleep.outputs.data-lap-json }}
+          EXPECTED_LABELS: '["node setup", "sleep"]'
         run: |
           # setup
-          output='${{ steps.data-sleep.outputs.data-lap-json }}'
-          required_label="sleep"
           required_fields=("repository" "branch" "workflow" "run_id" "steps")
           required_count=${#required_fields[@]}
           # assertions
-          if [ -z "$output" ]; then
+          if [ -z "$OUTPUT" ]; then
             echo "Output must not be empty"
             exit 1
           fi
-          fields_count=$(echo "$output" | jq 'keys | length')
+          fields_count=$(echo "$OUTPUT" | jq 'keys | length')
           if ! [ "${fields_count}" -eq "${required_count}" ]; then
             echo "output has ${fields_count} instead of ${required_count}"
             exit 1
           fi
           for field in "${required_fields[@]}"; do
-            if ! echo "$output" | jq -e --arg field "$field" 'has($field)' >/dev/null; then
+            if ! echo "$OUTPUT" | jq -e --arg field "$field" 'has($field)' >/dev/null; then
               echo "output is missing the field: $field"
               exit 1
             fi
           done
+          # every lap so far must be present, in order and with the given label
+          if ! echo "$OUTPUT" | jq -e --argjson labels "$EXPECTED_LABELS" '[.steps[].label] == $labels' >/dev/null; then
+            echo "step labels are $(echo "$OUTPUT" | jq -c '[.steps[].label]') instead of ${EXPECTED_LABELS}"
+            exit 1
+          fi
+          # every step must have exactly the step fields with numeric values. energy and time must be > 0
+          if ! echo "$OUTPUT" | jq -e 'all(.steps[];
+              (keys == ["cpu_avg_percent", "energy_joules", "label", "power_avg_watts", "time"])
+              and ([.cpu_avg_percent, .energy_joules, .power_avg_watts, .time] | all(test("^[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?$")))
+              and (.energy_joules | tonumber) > 0 and (.time | tonumber) > 0)' >/dev/null; then
+            echo "steps have missing fields or invalid values: $(echo "$OUTPUT" | jq -c '.steps')"
+            exit 1
+          fi
 
       - name: Final
+        id: data-final
         uses: ./
         with:
           task: get-measurement
@@ -128,3 +159,45 @@ jobs:
         uses: ./
         with:
           task: display-results
+
+      - name: Print total data
+        env:
+          OUTPUT: ${{ steps.data-total.outputs.data-total-json }}
+        run: |
+          echo "total json: ${OUTPUT}"
+
+      - name: Assert total output is appropriate
+        shell: bash
+        env:
+          # passed via env so that quotes in the JSON cannot break the script
+          OUTPUT: ${{ steps.data-total.outputs.data-total-json }}
+          LAP_OUTPUT: ${{ steps.data-final.outputs.data-lap-json }}
+        run: |
+          required_fields='["branch", "cpu_avg_percent", "energy_joules", "label", "power_avg_watts", "repository", "run_id", "time", "workflow"]'
+          if [ -z "$OUTPUT" ]; then
+            echo "Total output must not be empty"
+            exit 1
+          fi
+          if ! echo "$OUTPUT" | jq -e --argjson fields "$required_fields" 'keys == $fields' >/dev/null; then
+            echo "total output has the fields $(echo "$OUTPUT" | jq -c 'keys') instead of ${required_fields}"
+            exit 1
+          fi
+          if ! echo "$OUTPUT" | jq -e '.label == "TOTAL"' >/dev/null; then
+            echo "total output label is $(echo "$OUTPUT" | jq -c '.label') instead of \"TOTAL\""
+            exit 1
+          fi
+          if ! echo "$OUTPUT" | jq -e '([.cpu_avg_percent, .energy_joules, .power_avg_watts, .time] | all(test("^[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?$")))
+              and (.energy_joules | tonumber) > 0 and (.time | tonumber) > 0' >/dev/null; then
+            echo "total output has invalid values: ${OUTPUT}"
+            exit 1
+          fi
+          # The total must be the sum of all laps. The lap JSON of the last measurement contains all laps.
+          # Total values are rounded to 2 decimals per addition, so allow 0.01 per lap
+          if ! jq -n -e --argjson total "$OUTPUT" --argjson laps "$LAP_OUTPUT" '
+              ($laps.steps | length) as $n
+              | ($n == 3)
+              and ((($total.energy_joules | tonumber) - ([$laps.steps[].energy_joules | tonumber] | add)) | fabs) <= (0.01 * $n)
+              and ((($total.time | tonumber) - ([$laps.steps[].time | tonumber] | add)) | fabs) <= (0.01 * $n)' >/dev/null; then
+            echo "total output ${OUTPUT} does not match the sum of the laps $(echo "$LAP_OUTPUT" | jq -c '.steps')"
+            exit 1
+          fi
