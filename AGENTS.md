@@ -50,7 +50,7 @@ Integrations:
 - Local smoke test: `bash scripts/examples/local_ci.example.sh`
   - keep `ECO_CI_SEND_DATA='false'`
   - it defaults to `macos-14-mac-mini-m1.sh` power data. On Linux switch `ECO_CI_MACHINE_POWER_DATA` to `default.sh`
-- The real tests are the GitHub workflows in `.github/workflows/` (Ubuntu 22.04 / 24.04 / 24.04-arm and macOS 14). They need repository secrets, so they only fully run on PRs from the main repository.
+- The real tests are the GitHub workflows in `.github/workflows/` (Ubuntu 22.04 / 24.04 / 24.04-arm and macOS 26). They need repository secrets, so they only fully run on PRs from the main repository.
 
 ## Releases
 
