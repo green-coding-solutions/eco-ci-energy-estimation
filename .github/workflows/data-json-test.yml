@@ -146,6 +146,11 @@ jobs:
             exit 1
           fi
 
+      # The sampler writes one value per second. Without a pause the final lap has no data
+      # and is skipped ("no data was collected since last call"), so the lap count check below would fail
+      - name: Wait before the final step
+        run: sleep 2
+
       - name: Final
         id: data-final
         uses: ./
