@@ -78,24 +78,29 @@ function start_measurement {
         exit 1
     fi
 
-    ##  we now save first energy data from the beginning of the function until here
-    ## which will be the overhead of initialization, calling get_geoip etc.
-
-    # Capture current cpu util file and trim trailing empty lines from the file to not run into read/write race condition later
-    sed '/^[[:space:]]*$/d' /tmp/eco-ci/cpu-util-step.txt > /tmp/eco-ci/cpu-util-temp.txt
-
-    # this measurement we purely do for the overhead calculation
-    if [[ $(wc -l < /tmp/eco-ci/cpu-util-temp.txt) -gt 0 ]]; then
-        source "$(dirname "$0")/make_measurement.sh"
-        make_inference # will populate /tmp/eco-ci/energy-step.txt
-    fi
-
     # Get OS name and CPU arch from the runner
     local os_name=$(uname -s || echo "unknown")
     local cpu_arch=$(uname -m || echo "unknown")
 
     add_var 'ECO_CI_OS_NAME' "$os_name"
     add_var 'ECO_CI_CPU_ARCH' "$cpu_arch"
+
+    ## Everything from the beginning of the function until here is the overhead of the initialization (get_geoip etc.)
+    ## It must only end up in the totals and not in the first step
+
+    # Capture current cpu util file and trim trailing empty lines from the file to not run into read/write race condition later
+    sed '/^[[:space:]]*$/d' /tmp/eco-ci/cpu-util-step.txt > /tmp/eco-ci/cpu-util-temp.txt
+
+    if [[ $(wc -l < /tmp/eco-ci/cpu-util-temp.txt) -gt 0 ]]; then
+        source "$(dirname "$0")/make_measurement.sh"
+        make_inference # will populate /tmp/eco-ci/energy-step.txt
+        cat /tmp/eco-ci/cpu-util-temp.txt >> /tmp/eco-ci/cpu-util-total.txt
+        sed '/^[[:space:]]*$/d' /tmp/eco-ci/energy-step.txt >> /tmp/eco-ci/energy-total.txt
+    fi
+    # The time not covered by data points is backfilled into the totals by the first get-measurement
+
+    # Reset the step timer and the CPU sampler, so that the first step starts now
+    lap_measurement
 }
 
 function lap_measurement {

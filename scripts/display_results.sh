@@ -70,7 +70,8 @@ function display_results {
     local output_pr="${tmp_dir}/output-pr.txt"
     local metrics_file="${tmp_dir}/metrics.txt" # GitLab metrics report format. GitLab uses it as artifact
 
-    if [[ $(wc -l < /tmp/eco-ci/energy-total.txt) -eq 0 ]]; then
+    # energy-total.txt can also contain only the initialization overhead, so check the measurement count
+    if [[ ${ECO_CI_MEASUREMENT_COUNT:-0} -eq 0 ]]; then
         echo 'Could not display table as no measurement data was present!' >&2
         [ -n "$GITHUB_STEP_SUMMARY" ] && echo '❌ Could not display table as no measurement data was present!' >> $GITHUB_STEP_SUMMARY
         return 1
