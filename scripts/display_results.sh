@@ -181,7 +181,9 @@ function display_results {
         echo "CO₂ from energy is: ${ECO_CI_CO2EQ_ENERGY} g" | tee -a $output $output_pr
         echo "CO₂ from manufacturing (embodied carbon) is: ${ECO_CI_CO2EQ_EMBODIED} g" | tee -a $output $output_pr
         echo "<a href='https://www.electricitymaps.com/methodology#carbon-intensity-and-emission-factors' target=_blank rel=noopener>Carbon Intensity</a> for this location: <b>${ECO_CI_CO2I} gCO₂eq/kWh</b>" | tee -a $output $output_pr
-        printf "<a href='https://sci-guide.greensoftware.foundation/'  target=_blank rel=noopener>SCI</a>: <b>%.6f gCO₂eq / pipeline run</b> emitted\n" "${ECO_CI_CO2EQ}" | tee -a $output $output_pr
+        # Formatted with awk, as the bash printf builtin parses numbers with the locale (e.g. de_DE expects 0,5) and fails
+        local display_co2eq=$(echo "${ECO_CI_CO2EQ}" | awk '{printf "%.6f", $1}')
+        echo "<a href='https://sci-guide.greensoftware.foundation/'  target=_blank rel=noopener>SCI</a>: <b>${display_co2eq} gCO₂eq / pipeline run</b> emitted" | tee -a $output $output_pr
 
         if [[ "${ECO_CI_SEND_DATA}" == 'true' && "${display_badge}" == 'true' ]]; then
             local random_number=$((RANDOM % 1000000000 + 1))
