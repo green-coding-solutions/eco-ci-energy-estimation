@@ -205,7 +205,7 @@ with `continue-on-error:true`, as energy and CO2 metrics is not critical to the 
       - name: Eco CI Energy Estimation
         uses: green-coding-solutions/eco-ci-energy-estimation@v5
         with:
-          task: final-measurement
+          task: display-results
         continue-on-error: true
 ```
 
