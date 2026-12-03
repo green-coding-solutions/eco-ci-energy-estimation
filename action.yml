@@ -201,7 +201,8 @@ runs:
         echo "github.event_name: ${{ github.event_name }}"
 
 
-    - if: inputs.task == 'display-results' && inputs.pr-comment == 'true' && github.event_name == 'pull_request'
+    # The PR comment is the table. Without display-table the PR is not touched at all (no API calls, no comments)
+    - if: inputs.task == 'display-results' && inputs.pr-comment == 'true' && inputs.display-table == 'true' && github.event_name == 'pull_request'
       name: Minimize Old Comment and Post New Comment
       id: pr-comment
       shell: bash
@@ -211,9 +212,25 @@ runs:
         GH_API_BASE: ${{ inputs.gh-api-base }}
       run: |
         echo 'Running PR-Comment task'
-        COMMENTS=$(curl -s -H  "Authorization: Bearer ${{github.token}}" "${GH_API_BASE}/repos/${{ github.repository }}/issues/$PR_NUMBER/comments")
+        # The API returns at most 100 comments per page (30 by default), so read all pages.
+        # Only the comments of the bot are kept, one JSON object per line
+        BOT_COMMENTS_FILE="/tmp/eco-ci/pr-bot-comments.jsonl"
+        : > "$BOT_COMMENTS_FILE"
+        page=1
+        while true; do
+          COMMENTS=$(curl -s -H  "Authorization: Bearer ${{github.token}}" "${GH_API_BASE}/repos/${{ github.repository }}/issues/$PR_NUMBER/comments?per_page=100&page=${page}" || true)
+          if ! echo "$COMMENTS" | jq -e 'type == "array"' >/dev/null 2>&1; then
+            echo "::warning::Eco CI could not read the PR comments, so old Eco CI comments are not collapsed: $COMMENTS"
+            break
+          fi
+          echo "$COMMENTS" | jq -c --arg username "github-actions[bot]" '.[] | select(.user.login == $username) | {id, body}' >> "$BOT_COMMENTS_FILE"
+          if [[ $(echo "$COMMENTS" | jq 'length') -lt 100 ]]; then
+            break
+          fi
+          page=$((page+1))
+        done
 
-        echo "$COMMENTS" | jq -c --arg username "github-actions[bot]" '.[] | select(.user.login == $username)' | while read -r comment; do
+        while read -r comment; do
 
             COMMENT_ID=$(echo "$comment" | jq -r '.id')
             COMMENT_BODY=$(echo "$comment" | jq -r '.body')
@@ -240,7 +257,7 @@ runs:
         </details>" '{"body": $body}')
             curl -s -H "Authorization: Bearer ${{github.token}}" -X PATCH -d "$PAYLOAD" "${GH_API_BASE}/repos/${{ github.repository }}/issues/comments/$COMMENT_ID"
             echo "Comment $COMMENT_ID collapsed."
-        done
+        done < "$BOT_COMMENTS_FILE"
 
         NEW_COMMENT=$(cat "/tmp/eco-ci/output-pr.txt" | jq -Rs '.')
         API_URL="${GH_API_BASE}/repos/${{ github.repository }}/issues/${PR_NUMBER}/comments"
