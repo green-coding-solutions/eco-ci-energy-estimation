@@ -346,9 +346,12 @@ jobs:
             exit 1
           fi
 
-          # Gate around 41.02 Joules as stated earlier
-          if [ "$normalized_energy_uj" -lt 38000000 ] || [ "$normalized_energy_uj" -gt 45000000 ]; then
-            echo "Energy uJ was out of bounds. Should be between 40000000 uJ and 45000000 uJ. Was ${normalized_energy_uj} uJ"
+          # Gate around 36.59 Joules (normalized). Re-baselined on ubuntu-22.04 (x86_64) from
+          # https://github.com/green-coding-solutions/eco-ci-energy-estimation/actions/runs/47072955807
+          energy_min_uj=33000000
+          energy_max_uj=41000000
+          if [ "$normalized_energy_uj" -lt "$energy_min_uj" ] || [ "$normalized_energy_uj" -gt "$energy_max_uj" ]; then
+            echo "Energy uJ was out of bounds. Should be between ${energy_min_uj} uJ and ${energy_max_uj} uJ. Was ${normalized_energy_uj} uJ"
             exit 1
           fi
 
@@ -357,7 +360,12 @@ jobs:
             exit 1
           fi
 
-          if [ "$normalized_embodied_carbon_ug" -lt 285300 ] || [ "$normalized_embodied_carbon_ug" -gt 285400 ]; then
-            echo "Normalized embodied carbon was out of bounds. Should be between 285300 ug and 285400 ug. Was ${normalized_embodied_carbon_ug} ug"
+          # Theoretical value is SCI_M / SCI_USAGE_DURATION = 35990.625 / 126144000 * 1e9 = 285313.8 ug per 1000 s.
+          # Per lap the duration is rounded to 2 decimals and the ug value truncated, so the measured value drifts
+          # by a few tens of ug (e.g. 285279 in run 47072955807). The exact per-row check is done in "Validate sent data to API"
+          embodied_min_ug=285000
+          embodied_max_ug=285600
+          if [ "$normalized_embodied_carbon_ug" -lt "$embodied_min_ug" ] || [ "$normalized_embodied_carbon_ug" -gt "$embodied_max_ug" ]; then
+            echo "Normalized embodied carbon was out of bounds. Should be between ${embodied_min_ug} ug and ${embodied_max_ug} ug. Was ${normalized_embodied_carbon_ug} ug"
             exit 1
           fi
