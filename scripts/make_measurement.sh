@@ -26,7 +26,8 @@ function make_inference_single() {
         source "${power_data_file_path}" # will set cloud_energy_hashmap
         echo ${cloud_energy_hashmap[$utilization]} # will be return
     else
-        echo 'Using legacy mode inference'
+        # stdout is the return value of this function. A message there ends up in the energy calculation
+        echo 'Using legacy mode inference' >&2
         # The pattern contains a . and [ ] but this no problem as no other dot appears anywhere
         local power_value=$(awk -F "=" -v pattern="cloud_energy_hashmap\\\\[${utilization}\\\\]" ' $0 ~ pattern { print $2 }' "${power_data_file_path}")
 
