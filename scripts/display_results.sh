@@ -5,6 +5,13 @@ set -euo pipefail
 source "$(dirname "$0")/vars.sh"
 read_vars
 
+# Returns the value of ECO_CI_MEASUREMENT_<number>_<field> via indirect expansion.
+# Unlike `eval echo` this does not word split or glob expand the value (a label 'Lint *' stays as is)
+function measurement_value {
+    local var_name="ECO_CI_MEASUREMENT_${1}_${2}"
+    printf '%s' "${!var_name}"
+}
+
 # List of metrics (name / value pairs). They are always written to metrics.txt and, for GitLab,
 # also shown as the text table. An empty name marks a separator, which is only used in the text table.
 metric_names=()
@@ -80,9 +87,9 @@ function display_results {
     local total_cpu_avg_weighted=0
 
     for (( i=1; i<=$ECO_CI_MEASUREMENT_COUNT; i++ )); do
-        total_energy=$(eval echo \$ECO_CI_MEASUREMENT_${i}_ENERGY $total_energy | awk '{printf "%.2f", $1 + $2}')
-        total_time_s=$(eval echo \$ECO_CI_MEASUREMENT_${i}_TIME $total_time_s | awk '{printf "%.2f", $1 + $2}')
-        total_cpu_avg_weighted=$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG \$ECO_CI_MEASUREMENT_${i}_TIME $total_cpu_avg_weighted | awk '{printf "%.2f", ($1 * $2) + $3}')
+        total_energy=$(echo "$(measurement_value ${i} ENERGY) $total_energy" | awk '{printf "%.2f", $1 + $2}')
+        total_time_s=$(echo "$(measurement_value ${i} TIME) $total_time_s" | awk '{printf "%.2f", $1 + $2}')
+        total_cpu_avg_weighted=$(echo "$(measurement_value ${i} CPU_AVG) $(measurement_value ${i} TIME) $total_cpu_avg_weighted" | awk '{printf "%.2f", ($1 * $2) + $3}')
     done
 
     local total_power_avg=$(echo "${total_energy} ${total_time_s}" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0) }')
@@ -99,12 +106,12 @@ function display_results {
     # CI_JOB_NAME is set by GitLab, GITHUB_JOB by GitHub
     local metrics_job_name="${CI_JOB_NAME:-${GITHUB_JOB:-Eco CI}}"
     for (( i=1; i<=$ECO_CI_MEASUREMENT_COUNT; i++ )); do
-        local display_energy_i=$(eval echo \$ECO_CI_MEASUREMENT_${i}_ENERGY ${energy_divisor} | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
-        local metric_prefix="${metrics_job_name}: Label: $(eval echo \$ECO_CI_MEASUREMENT_${i}_LABEL)"
+        local display_energy_i=$(echo "$(measurement_value ${i} ENERGY) ${energy_divisor}" | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
+        local metric_prefix="${metrics_job_name}: Label: $(measurement_value ${i} LABEL)"
         add_metric "${metric_prefix}: Energy Used [${energy_unit_label}]" "${display_energy_i}"
-        add_metric "${metric_prefix}: Avg. CPU Utilization" "$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG)"
-        add_metric "${metric_prefix}: Avg. Power [Watts]" "$(eval echo \$ECO_CI_MEASUREMENT_${i}_POWER_AVG)"
-        add_metric "${metric_prefix}: Duration [seconds]" "$(eval echo \$ECO_CI_MEASUREMENT_${i}_TIME)"
+        add_metric "${metric_prefix}: Avg. CPU Utilization" "$(measurement_value ${i} CPU_AVG)"
+        add_metric "${metric_prefix}: Avg. Power [Watts]" "$(measurement_value ${i} POWER_AVG)"
+        add_metric "${metric_prefix}: Duration [seconds]" "$(measurement_value ${i} TIME)"
         add_metric '' '' # separator
     done
     add_metric "${metrics_job_name}: Energy [${energy_unit_label}]" "${display_total_energy}"
@@ -129,8 +136,8 @@ function display_results {
             echo '<tr><td colspan="5" style="text-align:center"></td></tr>' | tee -a $output $output_pr
 
             for (( i=1; i<=$ECO_CI_MEASUREMENT_COUNT; i++ )); do
-                local display_energy_i=$(eval echo \$ECO_CI_MEASUREMENT_${i}_ENERGY ${energy_divisor} | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
-                echo "<tr><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_LABEL)</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_CPU_AVG)</td><td>${display_energy_i}</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_POWER_AVG)</td><td>$(eval echo \$ECO_CI_MEASUREMENT_${i}_TIME)</td></tr>" | tee -a $output $output_pr
+                local display_energy_i=$(echo "$(measurement_value ${i} ENERGY) ${energy_divisor}" | awk -v prec="${energy_precision}" '{printf "%.*f", prec, $1 / $2}')
+                echo "<tr><td>$(measurement_value ${i} LABEL)</td><td>$(measurement_value ${i} CPU_AVG)</td><td>${display_energy_i}</td><td>$(measurement_value ${i} POWER_AVG)</td><td>$(measurement_value ${i} TIME)</td></tr>" | tee -a $output $output_pr
             done
 
             echo '<tr><td colspan="5" style="text-align:center"></td></tr>' | tee -a $output $output_pr
