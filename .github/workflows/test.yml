@@ -189,6 +189,31 @@ jobs:
           pr-comment: true
 
 
+      # Debug for too high CPU utilization on macos-26: compare the raw iostat output and top with what the Eco CI sampler writes
+      - name: Debug CPU sampling (macOS)
+        if: ${{ contains(matrix.os, 'macos') }}
+        shell: bash
+        run: |
+          echo '--- iostat -w 1 -c 6 -n 0 (raw, all lines incl. headers) ---'
+          iostat -w 1 -c 6 -n 0 | cat -A
+
+          echo '--- top CPU processes (second sample of top is the real one) ---'
+          top -l 2 -s 1 -n 15 -o cpu -stats pid,command,cpu | tail -n 18
+
+          echo '--- Eco CI macOS sampler: lines in file after each second (detects output buffering / lag) ---'
+          sampler_out=$(mktemp)
+          bash ./scripts/cpu-utilization-macos.sh > "$sampler_out" 2>/dev/null < /dev/null &
+          sampler_pid=$!
+          for i in 1 2 3 4 5 6; do
+            sleep 1
+            echo "after ${i}s: $(wc -l < "$sampler_out") lines | last: $(tail -n 1 "$sampler_out")"
+          done
+          pkill -TERM -P "$sampler_pid" || true
+          kill -TERM "$sampler_pid" 2>/dev/null || true
+          sleep 1
+          echo '--- sampler file after kill ---'
+          cat "$sampler_out"
+
       - name: Validate power values (macOS)
         if: ${{ contains(matrix.os, 'macos') }}
         uses: ./.github/actions/validate-power
