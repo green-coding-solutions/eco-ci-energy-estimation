@@ -49,7 +49,16 @@ function start_measurement {
     add_var 'ECO_CI_CO2_GRID_INTENSITY_API_TOKEN' "${16}"
     add_var 'ECO_CI_GMT_API_TOKEN' "${17}"
     add_var 'ECO_CI_JSON_OUTPUT' "${18}"
-    add_var 'ECO_CI_API_ENDPOINT_ADD' "${19}"
+    # The measurement payload is in the /v4 format since v6.0.0. Old copies of eco-ci-gitlab.yml (v5.x) and
+    # user configurations still pass the /v3 endpoint, which rejects that payload. So upgrade it.
+    # Only for our hosted API. Self-hosted GMT instances might not have the /v4 endpoint.
+    # This can be removed once v5 is deprecated and its tags are moved to the deprecated commit (see MAINTAINERS.md).
+    local endpoint_add="${19}"
+    if [[ "$endpoint_add" == 'https://api.green-coding.io/v3/ci/measurement/add' ]]; then
+        endpoint_add='https://api.green-coding.io/v4/ci/measurement/add'
+        echo "Warning: The API endpoint ${19} is outdated. Using ${endpoint_add} instead. Please update your configuration." >&2
+    fi
+    add_var 'ECO_CI_API_ENDPOINT_ADD' "$endpoint_add"
     add_var 'ECO_CI_API_ENDPOINT_BADGE_GET' "${20}"
     add_var 'ECO_CI_DASHBOARD_URL' "${21}"
     add_var 'ECO_CI_JOB_ID' "${22}"
