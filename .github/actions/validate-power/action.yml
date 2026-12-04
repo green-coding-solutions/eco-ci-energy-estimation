@@ -1,0 +1,91 @@
+name: 'Validate Power'
+description: 'Checks that the average power of the "Total Run" row of Eco CI lies in an expected range and prints diagnostics if not'
+
+inputs:
+  min:
+    description: 'Lower bound in W (exclusive)'
+    required: true
+  max:
+    description: 'Upper bound in W (exclusive)'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Validate power values
+      shell: bash
+      env:
+        MIN: ${{ inputs.min }}
+        MAX: ${{ inputs.max }}
+      run: |
+        set -euo pipefail
+
+        output_file=/tmp/eco-ci/output.txt
+        machine="${RUNNER_OS:-unknown} ${RUNNER_ARCH:-unknown} (${ImageOS:-unknown image})"
+
+        function print_diagnostics() {
+          echo "::group::Eco CI output table (${output_file})"
+          cat "$output_file" 2>/dev/null || echo "${output_file} does not exist"
+          echo '::endgroup::'
+
+          echo '::group::Per step values (label | CPU avg % | energy | power W | time s)'
+          grep '<tr><td>' "$output_file" 2>/dev/null | sed -e 's#</td><td># | #g' -e 's#<[^>]*>##g' || echo 'No rows found'
+          echo '::endgroup::'
+
+          echo '::group::CPU utilization distribution of the whole run (/tmp/eco-ci/cpu-util-total.txt)'
+          if [[ -s /tmp/eco-ci/cpu-util-total.txt ]]; then
+            awk '
+              { t += $1; w += $1 * $2; n++
+                b = ($2 >= 100) ? 9 : int($2 / 10.0); bt[b] += $1; bn[b]++ }
+              END {
+                printf "Samples: %d | Captured time: %.2f s | Weighted CPU avg: %.2f %%\n", n, t, (t > 0 ? w / t : 0)
+                for (i = 0; i <= 9; i++) printf "  %3d-%3d %%: %5d samples, %8.2f s\n", i * 10, i * 10 + 10, bn[i], bt[i]
+              }' /tmp/eco-ci/cpu-util-total.txt
+          else
+            echo '/tmp/eco-ci/cpu-util-total.txt is empty or does not exist'
+          fi
+          echo '::endgroup::'
+
+          echo '::group::Top CPU consuming processes right now (background load on the runner?)'
+          if [[ $(uname) == "Darwin" ]]; then
+            ps -Ao pcpu,pid,comm -r | head -n 16 || true
+          else
+            ps -eo pcpu,pid,comm --sort=-pcpu | head -n 16 || true
+          fi
+          echo '::endgroup::'
+        }
+
+        total_run_row=$(grep '<td>Total Run</td>' "$output_file" 2>/dev/null || true)
+        if [[ -z "$total_run_row" ]]; then
+          echo "::error title=Power validation::No 'Total Run' row found in ${output_file} on ${machine}. Did display-results run?"
+          print_diagnostics
+          exit 1
+        fi
+
+        # Columns: <tr><td>Total Run | CPU avg | energy | power | time</td></tr>
+        total_cpu_avg=$(echo "$total_run_row" | awk -F'</td><td>' '{print $2}')
+        total_energy=$(echo "$total_run_row" | awk -F'</td><td>' '{print $3}')
+        total_power=$(echo "$total_run_row" | awk -F'</td><td>' '{print $4}')
+        total_time=$(echo "$total_run_row" | awk -F'</td><td>' '{print $5}' | sed 's#<[^>]*>##g')
+
+        echo "Machine:   ${machine}"
+        echo "CPU avg:   ${total_cpu_avg} %"
+        echo "Energy:    ${total_energy}"
+        echo "Time:      ${total_time} s"
+        echo "Power:     ${total_power} W"
+        echo "Expected:  ${MIN} W < power < ${MAX} W"
+
+        if ! [[ "$total_power" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+          echo "::error title=Invalid power value::Total power '${total_power}' is not a number on ${machine}. Row: ${total_run_row}"
+          print_diagnostics
+          exit 1
+        fi
+
+        if awk -v p="$total_power" -v min="$MIN" -v max="$MAX" 'BEGIN { exit !(p > min && p < max) }'; then
+          echo "OK - Power value ${total_power} W is in the expected range (${MIN}, ${MAX}) W."
+        else
+          direction=$(awk -v p="$total_power" -v min="$MIN" 'BEGIN { print (p <= min ? "below" : "above") }')
+          echo "::error title=Power out of range::Total power ${total_power} W is ${direction} the expected range (${MIN}, ${MAX}) W on ${machine}. CPU avg was ${total_cpu_avg} % over ${total_time} s. See the diagnostics in the log of this step."
+          print_diagnostics
+          exit 1
+        fi

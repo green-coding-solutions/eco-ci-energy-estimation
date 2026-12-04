@@ -188,42 +188,20 @@ jobs:
           task: display-results
           pr-comment: true
 
-      - name: Validate power values
-        shell: bash
-        run: |
-          set -e
-          if [[ "${{ matrix.os }}" == *macos* ]]; then
-            min=4.44
-            max=5.44
-          else
-            min=1.75
-            max=4.00
-          fi
 
-          total_power=$(grep "<td>Total Run</td>" /tmp/eco-ci/output.txt | awk -F'</td><td>' '{print $4}')
+      - name: Validate power values (macOS)
+        if: ${{ contains(matrix.os, 'macos') }}
+        uses: ./.github/actions/validate-power
+        with:
+          min: 4.44
+          max: 5.44
 
-          awk -v p="$total_power" -v min="$min" -v max="$max" '
-          BEGIN {
-            if (p ~ /^[0-9.]+$/) {
-              printf "Total power: %.2f\n", p
-              if (p > min && p < max) {
-                exit 0
-              } else {
-                exit 1
-              }
-            } else {
-              print "Invalid power value"
-              exit 1
-            }
-          }'
-
-            status=$?
-            if [[ $status -eq 0 ]]; then
-              echo "Power value is in the expected range [$min, $max]."
-            else
-              echo "Power value is outside the expected range [$min, $max]."
-              exit 1
-            fi
+      - name: Validate power values (Linux)
+        if: ${{ !contains(matrix.os, 'macos') }}
+        uses: ./.github/actions/validate-power
+        with:
+          min: 1.75
+          max: 4.00
 
       - name: Validate sent data to API
         shell: bash
