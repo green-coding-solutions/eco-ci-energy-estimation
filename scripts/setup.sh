@@ -6,8 +6,17 @@ set -euo pipefail
 # Rather we must initialize them
 source "$(dirname "$0")/vars.sh"
 
+# PID of the running CPU utilization sampler. It is stopped by this PID and not by its path (pkill -f),
+# which would also hit every other process whose command line contains the path
+SAMPLER_PID_FILE='/tmp/eco-ci/cpu-util-sampler.pid'
+# PID of the sampler if it was started by this process (see end_measurement)
+SAMPLER_PID_STARTED_HERE=''
+
 # takes argument machine_power_data = $1
 function start_measurement {
+    # stop a sampler that might still be running from a previous run before its PID file is deleted
+    end_measurement
+
     if [[ -d /tmp/eco-ci ]]; then
       rm -rf /tmp/eco-ci
     fi
@@ -123,6 +132,8 @@ function lap_measurement {
     else
         bash "$(dirname "$0")/cpu-utilization-linux.sh" > /tmp/eco-ci/cpu-util-step.txt 2> /dev/null < /dev/null &
     fi
+    SAMPLER_PID_STARTED_HERE=$!
+    echo "$SAMPLER_PID_STARTED_HERE" > "$SAMPLER_PID_FILE"
 }
 
 function kill_tree() {
@@ -137,13 +148,41 @@ function kill_tree() {
 
 
 function end_measurement {
+    if [[ ! -f "$SAMPLER_PID_FILE" ]]; then
+        return 0
+    fi
+    local pid=$(cat "$SAMPLER_PID_FILE")
+    rm -f "$SAMPLER_PID_FILE"
+    if [[ ! "$pid" =~ ^[0-9]+$ ]]; then
+        return 0
+    fi
+
+    # Only kill the PID if it still belongs to a sampler. If the sampler died, the PID might have been reused.
+    # A sampler started by this process needs no check: the PID of a child that was not reaped cannot be reused.
+    # And the check would fail if the child has not called exec yet, as it still has the command line of setup.sh
+    # (start_measurement calls lap_measurement twice in quick succession)
+    if [[ "$pid" != "$SAMPLER_PID_STARTED_HERE" ]]; then
+        local cmdline sampler
+        if [[ $(uname) == "Darwin" ]]; then
+            sampler='cpu-utilization-macos.sh'
+            cmdline=$(ps -p "$pid" -o command= 2>/dev/null || true)
+        else
+            sampler='cpu-utilization-linux.sh'
+            cmdline=$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null || true) # no ps -p in busybox (Alpine)
+        fi
+        # The sampler is started as: bash <dir>/<sampler>. Check the interpreter and the script argument
+        if [[ "${cmdline%% *}" != *bash || "${cmdline} " != *"/${sampler} "* ]]; then
+            return 0
+        fi
+    fi
+
     if [[ $(uname) == "Darwin" ]]; then
-        kill_tree $(pgrep -f "$(dirname "$0")/cpu-utilization-macos.sh" || true)
+        kill_tree "$pid"
     else
         # Since we call sleep in the linux script we cannot kill_tree it. It might happen that
         # sleep is a running child process which is killed and then a race condition between killing the sleep
         # and effectively continueing the script and killing the parent to abort execution happens
-        pkill -SIGTERM -f "$(dirname "$0")/cpu-utilization-linux.sh"  || true;
+        kill -SIGTERM "$pid" 2>/dev/null || true
     fi
 }
 
