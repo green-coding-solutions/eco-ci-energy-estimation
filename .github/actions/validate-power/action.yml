@@ -48,9 +48,9 @@ runs:
 
           echo '::group::Top CPU consuming processes right now (background load on the runner?)'
           if [[ $(uname) == "Darwin" ]]; then
-            ps -Ao pcpu,pid,comm -r | head -n 16 || true
+            ps -Ao pcpu,pid,comm -r 2>/dev/null | head -n 16 || true # ps complains about the pipe closed by head
           else
-            ps -eo pcpu,pid,comm --sort=-pcpu | head -n 16 || true
+            ps -eo pcpu,pid,comm --sort=-pcpu 2>/dev/null | head -n 16 || true
           fi
           echo '::endgroup::'
         }
