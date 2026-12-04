@@ -116,7 +116,8 @@ runs:
       run: |
           echo 'Please call the Eco CI Energy Estimation with a valid task name: start-measurement, get-measurement, or display-results' >> $GITHUB_STEP_SUMMARY
           echo "Eco CI task was called with ${TASK} instead" >> $GITHUB_STEP_SUMMARY
-          fail('Invalid task name specified')
+          echo "::error::Eco CI was called with the invalid task '${TASK}'. Valid tasks are: start-measurement, get-measurement, display-results"
+          exit 1
 
     - id: start-measurement
       if: inputs.task == 'start-measurement'
