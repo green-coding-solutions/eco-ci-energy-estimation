@@ -34,6 +34,14 @@ jobs:
           brew install coreutils
           echo "/opt/homebrew/opt/coreutils/libexec/gnubin:/usr/local/opt/coreutils/libexec/gnubin:$PATH" >> $GITHUB_PATH
 
+      # Fresh macOS runners index the disk with Spotlight (mds, mds_stores, mdworker_shared) during the whole job.
+      # This kept the CPU at 40-95 % in idle steps, so the power check measured the indexing and not the test steps
+      - name: Disable Spotlight indexing (macos only)
+        if: ${{ contains(matrix.os, 'macos') }}
+        run: |
+          sudo mdutil -a -i off || echo "Could not disable Spotlight indexing"
+          sudo mdutil -a -s || true
+
       - uses: actions/checkout@v7
         with:
           path: .
