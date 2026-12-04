@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Only sourced by make_measurement.sh and display_results.sh, never executed directly.
+# A sourced file sees the positional arguments of the calling function (e.g. the label),
+# so there must be no dispatch on $1 here
+
 source "$(dirname "$0")/vars.sh"
 read_vars
 
@@ -61,13 +65,3 @@ function create_total_json_file() {
         "$file" > /tmp/eco-ci/tmp.$$.json
     mv /tmp/eco-ci/tmp.$$.json "$file"
 }
-
-option="$1"
-case $option in
-  create_json_file)
-    create_json_file "$2"
-    ;;
-  add_to_json_file)
-    add_to_json_file "$2" "$3" "$4" "$5" "$6" "$7"
-    ;;
-esac
