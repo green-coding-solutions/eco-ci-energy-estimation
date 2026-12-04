@@ -42,6 +42,8 @@ Integrations:
   - Only `curl`, `jq`, `awk`, `date` and `git` (GitLab) are available. No Python / Node dependencies.
 - Scripts use `set -euo pipefail`. Keep it.
 - Labels and tags are user input interpolated into shell. Keep the existing sanitizing (quote rejection, `tr -d`).
+- `eco-ci-gitlab.yml` clones the scripts at `ECO_CI_CLONE_BRANCH`, which is pinned to the release tag (not `main`).
+  Variables of the yml and the scripts must come from the same release, otherwise e.g. an old endpoint receives a new payload.
 - Users pin `@vX` tags that get moved on release. Do not make breaking changes to inputs or output formats without a major version.
 
 ## Testing
@@ -54,7 +56,7 @@ Integrations:
 
 ## Releases
 
-Releases are done by humans - see `MAINTAINERS.md`. They include bumping `ECO_CI_VERSION` in `scripts/setup.sh`.
+Releases are done by humans - see `MAINTAINERS.md`. They include bumping `ECO_CI_VERSION` in `scripts/setup.sh` and the pinned version in `eco-ci-gitlab.yml` / GitLab include URLs.
 Agents must **never** run `update-tag.sh`. It deletes and force-rewrites tags on the remote.
 
 ## Updating this file

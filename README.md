@@ -319,8 +319,10 @@ Community contributions to the `machine-power-data` directory help extend suppor
 To use Eco CI in your GitLab pipeline, you must first include a reference to the eco-ci-gitlab.yml file as such:
 ```
 include:
-  remote: 'https://raw.githubusercontent.com/green-coding-solutions/eco-ci-energy-estimation/main/eco-ci-gitlab.yml'
+  remote: 'https://raw.githubusercontent.com/green-coding-solutions/eco-ci-energy-estimation/v6.0.0/eco-ci-gitlab.yml'
 ```
+
+The included file clones the Eco CI scripts of the same release (`ECO_CI_CLONE_BRANCH`). So your pipeline stays on the pinned version, also if you copy the file instead of including it. To upgrade, change the version in the URL. Do not override `ECO_CI_CLONE_BRANCH` with `main`, as the variables and the scripts can then get out of sync.
 
 and you call the various scripts in your pipeline with call like this:
 ```

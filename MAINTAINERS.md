@@ -6,6 +6,10 @@ With every release also the old tags have to be updated and the version number i
 
 Change `ECO_CI_VERSION` in `setup.sh` to the newest version
 
+Also change these to the new version (e.g. `v6.0.0`) in the same commit, before tagging:
+- `ECO_CI_CLONE_BRANCH` in `eco-ci-gitlab.yml`. It pins the cloned scripts to the release of the file.
+- the `include: remote:` URL in `README.md` and `.gitlab-ci.yml.example`
+
 ## Tags
 
 ### Example: New release v6.0.0
