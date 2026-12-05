@@ -185,21 +185,20 @@ function make_measurement() {
             fi
 
 
-            # Important: The data is NOT escaped! Since we control all variables locally we must make sure that no crap values are in there
-            # like unescaped " for instance
+            # All strings are encoded with json_string, as they can contain " or \ (e.g. a branch name, which git allows to contain ")
             local curl_response=$(curl -w "%{http_code}" -X POST "${ECO_CI_API_ENDPOINT_ADD}" \
                 -H 'Content-Type: application/json' \
                 -H "X-Authentication: ${ECO_CI_GMT_API_TOKEN}" \
                 -d "{
                 \"energy_uj\":${energy_uj},
                 \"cpu\": $(json_string "${ECO_CI_MODEL_NAME}"),
-                \"commit_hash\":\"${ECO_CI_COMMIT_HASH}\",
-                \"repo\":\"${ECO_CI_REPOSITORY}\",
-                \"branch\":\"${ECO_CI_BRANCH}\",
-                \"workflow_id\":\"${ECO_CI_WORKFLOW_ID}\",
-                \"run_id\":\"${ECO_CI_RUN_ID}\",
+                \"commit_hash\": $(json_string "${ECO_CI_COMMIT_HASH}"),
+                \"repo\": $(json_string "${ECO_CI_REPOSITORY}"),
+                \"branch\": $(json_string "${ECO_CI_BRANCH}"),
+                \"workflow_id\": $(json_string "${ECO_CI_WORKFLOW_ID}"),
+                \"run_id\": $(json_string "${ECO_CI_RUN_ID}"),
                 \"label\": $(json_string "${label}"),
-                \"source\":\"${ECO_CI_SOURCE}\",
+                \"source\": $(json_string "${ECO_CI_SOURCE}"),
                 \"cpu_util_avg\":${cpu_avg},
                 \"duration_us\":${step_time_us},
                 \"workflow_name\": $(json_string "${ECO_CI_WORKFLOW_NAME}"),
@@ -207,17 +206,17 @@ function make_measurement() {
                 \"filter_project\": $(json_string "${ECO_CI_FILTER_PROJECT}") ,
                 \"filter_machine\": $(json_string "${ECO_CI_FILTER_MACHINE}"),
                 \"filter_tags\":[${tags_as_json_list}],
-                \"lat\":\"${ECO_CI_GEO_LAT:-""}\",
-                \"lon\":\"${ECO_CI_GEO_LON:-""}\",
-                \"city\":\"${ECO_CI_GEO_CITY:-""}\",
-                \"ip\":\"${ECO_CI_GEO_IP:-""}\",
+                \"lat\": $(json_string "${ECO_CI_GEO_LAT:-}"),
+                \"lon\": $(json_string "${ECO_CI_GEO_LON:-}"),
+                \"city\": $(json_string "${ECO_CI_GEO_CITY:-}"),
+                \"ip\": $(json_string "${ECO_CI_GEO_IP:-}"),
                 \"carbon_intensity_g\":${carbon_intensity_g},
                 \"operational_carbon_ug\":${operational_carbon_ug},
                 \"embodied_carbon_ug\":${embodied_carbon_ug},
-                \"os_name\":\"${ECO_CI_OS_NAME:-"a"}\",
-                \"cpu_arch\":\"${ECO_CI_CPU_ARCH:-"b"}\",
-                \"job_id\":\"${ECO_CI_JOB_ID:-"c"}\",
-                \"version\":\"${ECO_CI_VERSION:-"c"}\",
+                \"os_name\": $(json_string "${ECO_CI_OS_NAME:-a}"),
+                \"cpu_arch\": $(json_string "${ECO_CI_CPU_ARCH:-b}"),
+                \"job_id\": $(json_string "${ECO_CI_JOB_ID:-c}"),
+                \"version\": $(json_string "${ECO_CI_VERSION:-c}"),
                 \"note\":  $(json_string "${ECO_CI_STEP_NOTE}")
             }" 2>&1 || true)
 
