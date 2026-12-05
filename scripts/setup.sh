@@ -14,6 +14,14 @@ SAMPLER_PID_STARTED_HERE=''
 
 # takes argument machine_power_data = $1
 function start_measurement {
+    # The grid intensity constant ends up unquoted in the JSON payload and in awk calculations.
+    # A non-numeric value breaks the payload and silently results in 0 CO2. Checked before anything is started
+    local number_regex='^[0-9]+([.][0-9]+)?$'
+    if [[ "${14}" == 'constant' && ! "${15}" =~ $number_regex ]]; then
+        echo "Eco CI CO2 grid intensity constant must be a number (e.g. 472 or 334.5). You provided: '${15}'" >&2
+        exit 1
+    fi
+
     # stop a sampler that might still be running from a previous run before its PID file is deleted
     end_measurement
 

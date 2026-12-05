@@ -170,6 +170,13 @@ function make_measurement() {
                 embodied_carbon_ug=$(echo "${ECO_CI_CO2EQ_EMBODIED} 1000000" | awk '{printf "%d", $1 * $2 }')
             fi
 
+            # The API only accepts an integer carbon intensity. A decimal value (e.g. a constant of 334.5) would make it
+            # reject the whole measurement. It is rounded only here, the CO2 calculations use the exact value
+            local carbon_intensity_g='null'
+            if [ -n "${ECO_CI_CO2I:-}" ]; then
+                carbon_intensity_g=$(echo "${ECO_CI_CO2I}" | awk '{printf "%d", $1 + 0.5}') # rounds half up
+            fi
+
             local energy_uj=$(echo "${step_energy} 1000000" | awk '{printf "%d", $1 * $2}' | cut -d '.' -f 1)
 
             local tags_as_json_list=''
@@ -204,7 +211,7 @@ function make_measurement() {
                 \"lon\":\"${ECO_CI_GEO_LON:-""}\",
                 \"city\":\"${ECO_CI_GEO_CITY:-""}\",
                 \"ip\":\"${ECO_CI_GEO_IP:-""}\",
-                \"carbon_intensity_g\":${ECO_CI_CO2I:-"null"},
+                \"carbon_intensity_g\":${carbon_intensity_g},
                 \"operational_carbon_ug\":${operational_carbon_ug},
                 \"embodied_carbon_ug\":${embodied_carbon_ug},
                 \"os_name\":\"${ECO_CI_OS_NAME:-"a"}\",
