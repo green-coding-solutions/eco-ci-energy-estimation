@@ -18,6 +18,15 @@ function json_string() {
     single_line "$1" | jq -Rs .
 }
 
+# Writes a warning to the log and the step summary and appends it to the note of the lap (sent to the API)
+function add_lap_warning() {
+    echo "Warning - $1" >&2
+    if [ -n "$GITHUB_STEP_SUMMARY" ]; then
+        echo "⚠️ Warning - $1" >> $GITHUB_STEP_SUMMARY
+    fi
+    ECO_CI_STEP_NOTE="${ECO_CI_STEP_NOTE:+${ECO_CI_STEP_NOTE}. }$1"
+}
+
 function make_inference_single() {
     local utilization=$1
     local power_data_file_path="$(dirname "$0")/../machine-power-data/${ECO_CI_MACHINE_POWER_DATA}"
@@ -59,13 +68,13 @@ function make_inference() {
         echo "Using bash mode inference"
         source "${power_data_file_path}" # will set cloud_energy_hashmap
 
-        while read -r read_var_time read_var_util; do
+        while read -r read_var_time read_var_util _; do # _ takes the steal and guest columns
             echo "${read_var_time} ${cloud_energy_hashmap[$read_var_util]}" | awk '{printf "%.9f\n", $1 * $2}' >> /tmp/eco-ci/energy-step.txt
         done < /tmp/eco-ci/cpu-util-temp.txt
     else
         echo 'Using legacy mode inference'
         local power_value
-        while read -r read_var_time read_var_util; do
+        while read -r read_var_time read_var_util _; do # _ takes the steal and guest columns
             # The pattern contains a . and [ ] but this no problem as no other dot appears anywhere
 
             power_value=$(awk -F "=" -v pattern="cloud_energy_hashmap\\\\[${read_var_util}\\\\]" ' $0 ~ pattern { print $2 }' "${power_data_file_path}")
@@ -103,6 +112,12 @@ function make_measurement() {
     local captured_datapoints=$(wc -l < /tmp/eco-ci/cpu-util-temp.txt)
     local current_step_captured_duration=$(awk '{sum+=$1} END {printf "%.9f", sum}' /tmp/eco-ci/cpu-util-temp.txt)
 
+    # Steal and guest time of the data points of this lap (3rd and 4th column, only written by the Linux sampler).
+    # Time weighted average and maximum of a single data point, in %
+    local steal_avg steal_max guest_avg guest_max
+    read steal_avg steal_max guest_avg guest_max <<< "$(awk 'NF >= 4 { t += $1; s += $1 * $3; g += $1 * $4; if ($3 > ms) ms = $3; if ($4 > mg) mg = $4 }
+        END { printf "%.2f %.2f %.2f %.2f", (t > 0 ? s / t : 0), ms, (t > 0 ? g / t : 0), mg }' /tmp/eco-ci/cpu-util-temp.txt)"
+
     # calculate step times now. not earlier. to make all calculations after all capturing
     read step_time_s step_time_s_int step_time_difference <<<  $(echo "$step_time_us 1000000 $current_step_captured_duration" | awk '{printf "%.2f %d %.9f", $1 / $2, int($1 / $2), ($1 / $2) - $3}')
 
@@ -134,9 +149,17 @@ function make_measurement() {
             ECO_CI_STEP_NOTE="${ECO_CI_STEP_NOTE:+${ECO_CI_STEP_NOTE}. }${missing_note}"
         fi
 
+        # The sampler writes the values with 2 decimals, so any detected time is at least 0.01
+        if [[ "$steal_max" != '0.00' ]]; then
+            add_lap_warning "Steal time detected: avg. ${steal_avg} %, max. ${steal_max} % of the CPU time. The hypervisor gave this time to other VMs, it is not part of the CPU utilization"
+        fi
+        if [[ "$guest_max" != '0.00' ]]; then
+            add_lap_warning "Guest time detected: avg. ${guest_avg} %, max. ${guest_max} % of the CPU time. This machine runs VMs, their CPU time is part of the CPU utilization"
+        fi
+
         # now we are backfilling data. this happens in any case as due to the low sampling rate of 1 seconds we will have
         # up to 0.99s of missing data. We backfill by replicating the last line of cpu-util-temp with the same value for the missing amount of time
-        read _ last_line_cpu_tmp_utilization <<< "$(tail -n 1 /tmp/eco-ci/cpu-util-temp.txt)"
+        read _ last_line_cpu_tmp_utilization _ <<< "$(tail -n 1 /tmp/eco-ci/cpu-util-temp.txt)"
         echo "${step_time_difference} ${last_line_cpu_tmp_utilization}" >> /tmp/eco-ci/cpu-util-temp.txt
         echo 'Backfilling ' $step_time_difference 's in step with ' $last_line_cpu_tmp_utilization
 
@@ -274,7 +297,7 @@ function make_measurement() {
         local overhead_step_time_difference=$(echo "${step_time_total_s} ${all_steps_captured_duration}" | awk '{printf "%.9f", $1 - $2}')
 
         local last_line_cpu_total_utilization
-        read _ last_line_cpu_total_utilization <<< "$(tail -n 1 /tmp/eco-ci/cpu-util-total.txt)"
+        read _ last_line_cpu_total_utilization _ <<< "$(tail -n 1 /tmp/eco-ci/cpu-util-total.txt)"
         echo "${overhead_step_time_difference} ${last_line_cpu_total_utilization}" >> /tmp/eco-ci/cpu-util-total.txt
         echo 'Backfilling ' $overhead_step_time_difference 's in cpu-util-total with ' $last_line_cpu_total_utilization
 

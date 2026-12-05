@@ -26,6 +26,8 @@ Integrations:
 
 - Every task runs in a separate process / CI step. All state lives in `/tmp/eco-ci/`.
   `vars.sh` appends `KEY='value'` lines to `/tmp/eco-ci/vars.sh` and re-`source`s it. Always write state through `add_var`, which escapes single quotes.
+- `cpu-util-*.txt` lines are `<duration s> <utilization %> [<steal %> <guest %>]`. Only the Linux sampler writes the extra columns (not macOS, not backfill lines).
+  Read them with a trailing dummy variable (`read -r time util _`), otherwise the extra columns end up in the utilization.
 - `setup.sh start_measurement` takes **22 positional arguments**. Adding or reordering one requires updating all callers in lockstep:
   - `action.yml`
   - `eco-ci-gitlab.yml`
