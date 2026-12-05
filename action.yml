@@ -176,7 +176,6 @@ runs:
         label_cleaned=$(echo "$LABEL" | tr -d "$&;\'")
         echo "Cleaned label: $label_cleaned"
         "${{ github.action_path }}/scripts/make_measurement.sh" make_measurement "$label_cleaned"
-        data_file="/tmp/test.bash"
         lap_data_file="/tmp/eco-ci/lap-data.json"
         if [[ -e $lap_data_file ]]; then
           echo "data-lap-json=$(cat $lap_data_file)" >> $GITHUB_OUTPUT

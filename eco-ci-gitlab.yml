@@ -3,7 +3,6 @@ variables:
   ECO_CI_DISPLAY_BADGE: "true"
   ECO_CI_DISPLAY_TABLE: "true"
   ECO_CI_DISPLAY_UNIT: "Wh"
-  ECO_CI_SHOW_CARBON: "true"
   ECO_CI_FILTER_TYPE: "machine.ci"
   ECO_CI_FILTER_PROJECT: "CI/CD"
   ECO_CI_FILTER_MACHINE: "saas-linux-small-amd64"

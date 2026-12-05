@@ -144,8 +144,6 @@ function make_measurement() {
         add_var "ECO_CI_MEASUREMENT_${ECO_CI_MEASUREMENT_COUNT}_POWER_AVG" "$power_avg"
         add_var "ECO_CI_MEASUREMENT_${ECO_CI_MEASUREMENT_COUNT}_TIME" "$step_time_s"
 
-        echo $step_energy >> /tmp/eco-ci/energy-values.txt
-
         if [[ "$ECO_CI_SEND_DATA" == 'true' ]]; then
             echo "Sending data to ${ECO_CI_API_ENDPOINT_ADD}"
 
