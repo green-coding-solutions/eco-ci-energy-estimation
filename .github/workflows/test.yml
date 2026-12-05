@@ -249,8 +249,16 @@ jobs:
           # Cross-check the embodied carbon returned by the API against a self calculated value from the duration.
           # Mirrors scripts/make_measurement.sh + misc.sh::get_embodied_co2: duration is rounded to 2 decimals in seconds,
           # embodied = SCI_M * duration_s / SCI_USAGE_DURATION and then truncated to integer ug.
-          # Constants are the ones for github_EPYC_7763_4_CPU_shared.sh in scripts/vars.sh::cpu_vars
-          sci_m="35990.625"
+          # Constants must match scripts/vars.sh::cpu_vars for the machine the job ran on (/v2 column 4 = model name)
+          model_name=$(echo "$data" | jq -r '[.data[][4]] | unique | if length == 1 then .[0] else "mixed" end')
+          case "$model_name" in
+            EPYC_7763) sci_m="35990.625" ;; # github_EPYC_7763_4_CPU_shared.sh
+            Apple_M1) sci_m="51600.00" ;; # macos-14-mac-mini-m1.sh
+            *)
+              echo "Unexpected model name(s) from API: ${model_name}. Add its SCI_M from scripts/vars.sh::cpu_vars here"
+              exit 1
+              ;;
+          esac
           sci_usage_duration="126144000"
           self_embodied_carbon_ug=$(echo "$data" | jq -r '.data[][6]' | awk -v m="$sci_m" -v u="$sci_usage_duration" '{t = sprintf("%.2f", $1 / 1000000); sum += int(sprintf("%.9f", m * t / u) * 1000000)} END {printf "%d", sum}')
           row_count=$(echo "$data" | jq -r '.data | length')
