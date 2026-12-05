@@ -103,7 +103,7 @@ outputs:
     description: "Contains the data of the total measurement which is retrieved by the 'display-results' task."
     value: ${{ steps.run-total-model.outputs.data-total-json }}
   data-lap-json:
-    description: "Contains the data of the most recent measurement which is retrieved by the 'get-measurement' task."
+    description: "Contains the data of all measurements of the job so far (the 'steps' list, the most recent one last), which is retrieved by the 'get-measurement' task."
     value: ${{ steps.run-lap-model.outputs.data-lap-json }}
 runs:
   using: 'composite'
