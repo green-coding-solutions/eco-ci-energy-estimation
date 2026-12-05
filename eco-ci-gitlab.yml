@@ -24,9 +24,7 @@ variables:
     script:
         - |
             echo 'running eco-ci start script'
-            if [[ -d /tmp/eco-ci ]]; then
-                rm -rf /tmp/eco-ci
-            fi
+
             # On persistent hosts (e.g. shell executor) a clone of an earlier job may still exist.
             # git clone fails on an existing directory and we always want the current code
             if [[ -d /tmp/eco-ci-repo ]]; then
