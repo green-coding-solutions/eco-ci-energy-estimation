@@ -197,12 +197,16 @@ jobs:
           pr-comment: true
 
 
+      # min is the idle power of macos-14-mac-mini-m1.sh (4.446 W at 0 % CPU).
+      # max was 5.44 W (= 30 % CPU flat) for macos-14, where the idle steps ran at 3-5 % CPU. On macos-26 they run at
+      # 10-15 % even with Spotlight off (top process: Runner.Worker), the ls step at ~72 % and the step after it at ~42 %, which gave
+      # 6.40 W (PR #169). Runs with background load (Spotlight on macos-26) were at 9.6-11.3 W and still fail
       - name: Validate power values (macOS)
         if: ${{ contains(matrix.os, 'macos') }}
         uses: ./.github/actions/validate-power
         with:
           min: 4.44
-          max: 5.44
+          max: 7.50
 
       - name: Validate power values (Linux)
         if: ${{ !contains(matrix.os, 'macos') }}
@@ -355,10 +359,10 @@ jobs:
           fi
 
           # Theoretical value is SCI_M / SCI_USAGE_DURATION = 35990.625 / 126144000 * 1e9 = 285313.8 ug per 1000 s.
-          # Per lap the duration is rounded to 2 decimals and the ug value truncated, so the measured value drifts
-          # by a few tens of ug (e.g. 285279 in run 47072955807). The exact per-row check is done in "Validate sent data to API"
-          embodied_min_ug=285000
-          embodied_max_ug=285600
+          # Per lap the duration is rounded to 2 decimals and the ug value truncated. For this short run (~15 s, 5 laps)
+          # the measured value drifts by several hundred ug (e.g. 285279 and 284907). The exact per-row check is done in "Validate sent data to API"
+          embodied_min_ug=284300
+          embodied_max_ug=286300
           if [ "$normalized_embodied_carbon_ug" -lt "$embodied_min_ug" ] || [ "$normalized_embodied_carbon_ug" -gt "$embodied_max_ug" ]; then
             echo "Normalized embodied carbon was out of bounds. Should be between ${embodied_min_ug} ug and ${embodied_max_ug} ug. Was ${normalized_embodied_carbon_ug} ug"
             exit 1
