@@ -12,7 +12,7 @@ get_geoip() {
     fi
 
     if echo "$response" | jq '.latitude, .longitude, .city, .ip' | grep -q null; then
-        echo -e "Required data is missing\nResponse is ${response}\nExiting" >&2
+        printf 'Required data is missing\nResponse is %s\nExiting\n' "${response}" >&2 # %s, so escapes in the response are printed as is
         return
     fi
 
@@ -43,7 +43,7 @@ get_carbon_intensity() {
     fi
 
     if echo "$response" | jq '.carbonIntensity' | grep -q null; then
-        echo "Required carbonIntensity is missing.\nResponse is ${response}\nExiting" >&2
+        printf 'Required carbonIntensity is missing.\nResponse is %s\nExiting\n' "${response}" >&2 # %s, so escapes in the response are printed as is
         return
     fi
 
