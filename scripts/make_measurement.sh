@@ -106,23 +106,32 @@ function make_measurement() {
     # calculate step times now. not earlier. to make all calculations after all capturing
     read step_time_s step_time_s_int step_time_difference <<<  $(echo "$step_time_us 1000000 $current_step_captured_duration" | awk '{printf "%.2f %d %.9f", $1 / $2, int($1 / $2), ($1 / $2) - $3}')
 
-    # A lap shorter than the sampling interval of 1 s has no data points. Instead of skipping it (which would drop its label
-    # and count its time in the next lap), it is estimated with the last known CPU utilization of the run.
+    # A lap without data points (usually because it was shorter than the sampling interval of 1 s, but also if the sampler
+    # stalled) is not skipped, which would drop its label and count its time in the next lap. It is estimated with the
+    # last known CPU utilization of the run instead, if that value is a valid number. Otherwise the lap is skipped as before.
     # A data point with a duration of 0 is added, so that the backfill below fills the whole lap with this utilization
     if [[ $captured_datapoints -eq 0 && -s /tmp/eco-ci/cpu-util-total.txt ]]; then
-        local last_known_utilization
-        read _ last_known_utilization <<< "$(tail -n 1 /tmp/eco-ci/cpu-util-total.txt)"
-        echo "0 ${last_known_utilization}" > /tmp/eco-ci/cpu-util-temp.txt
-        captured_datapoints=1
-        ECO_CI_STEP_NOTE="Lap was shorter than the sampling interval of 1 s. Estimated with the last known CPU utilization of ${last_known_utilization} %"
-        echo "Warning - ${ECO_CI_STEP_NOTE}" >&2
+        local last_known_utilization=''
+        local utilization_regex='^[0-9]+([.][0-9]+)?$'
+        read _ last_known_utilization _ <<< "$(tail -n 1 /tmp/eco-ci/cpu-util-total.txt)" || true
+        if [[ "$last_known_utilization" =~ $utilization_regex ]]; then
+            echo "0 ${last_known_utilization}" > /tmp/eco-ci/cpu-util-temp.txt
+            captured_datapoints=1
+            ECO_CI_STEP_NOTE="No data points in this lap (e.g. shorter than the sampling interval of 1 s). Estimated with the last known CPU utilization of ${last_known_utilization} %"
+            echo "Warning - ${ECO_CI_STEP_NOTE}" >&2
+            if [ -n "$GITHUB_STEP_SUMMARY" ]; then
+                echo "⚠️ Warning - ${ECO_CI_STEP_NOTE}" >> $GITHUB_STEP_SUMMARY
+            fi
+        fi
     fi
 
     if [[ $captured_datapoints -gt 0 ]]; then
         if [[ $captured_datapoints -lt $(($step_time_s_int - 1)) ]]; then # one datapoint might be missing due to the fact that we need to wait for one tick
-            ECO_CI_STEP_NOTE="Missing data points. Expected ${step_time_s_int} (-1) but got ${captured_datapoints} - Data will be backfilled"
-            echo "Warning - " $ECO_CI_STEP_NOTE  >&2
-            [ -n "$GITHUB_STEP_SUMMARY" ] && echo "⚠️ Warning - $ECO_CI_STEP_NOTE" >> $GITHUB_STEP_SUMMARY
+            local missing_note="Missing data points. Expected ${step_time_s_int} (-1) but got ${captured_datapoints} - Data will be backfilled"
+            echo "Warning - " $missing_note  >&2
+            [ -n "$GITHUB_STEP_SUMMARY" ] && echo "⚠️ Warning - $missing_note" >> $GITHUB_STEP_SUMMARY
+            # keep an estimation note set above, so that the API can tell that the lap was estimated
+            ECO_CI_STEP_NOTE="${ECO_CI_STEP_NOTE:+${ECO_CI_STEP_NOTE}. }${missing_note}"
         fi
 
         # now we are backfilling data. this happens in any case as due to the low sampling rate of 1 seconds we will have
@@ -189,9 +198,10 @@ function make_measurement() {
 
             local energy_uj=$(echo "${step_energy} 1000000" | awk '{printf "%d", $1 * $2}' | cut -d '.' -f 1)
 
-            local tags_as_json_list=''
+            # Split before encoding: replacing the commas in an already encoded string breaks on escaped characters
+            local tags_as_json_list='[]'
             if [[ "$ECO_CI_FILTER_TAGS" != '' ]]; then # prevent sending [""] array if empty
-              tags_as_json_list=$(json_string "${ECO_CI_FILTER_TAGS}" | sed 's/,/\",\"/g' )
+              tags_as_json_list=$(single_line "${ECO_CI_FILTER_TAGS}" | jq -Rsc 'split(",")')
             fi
 
 
@@ -215,7 +225,7 @@ function make_measurement() {
                 \"filter_type\": $(json_string "${ECO_CI_FILTER_TYPE}"),
                 \"filter_project\": $(json_string "${ECO_CI_FILTER_PROJECT}") ,
                 \"filter_machine\": $(json_string "${ECO_CI_FILTER_MACHINE}"),
-                \"filter_tags\":[${tags_as_json_list}],
+                \"filter_tags\":${tags_as_json_list},
                 \"lat\": $(json_string "${ECO_CI_GEO_LAT:-}"),
                 \"lon\": $(json_string "${ECO_CI_GEO_LON:-}"),
                 \"city\": $(json_string "${ECO_CI_GEO_CITY:-}"),

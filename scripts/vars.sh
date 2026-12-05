@@ -112,19 +112,23 @@ function cpu_vars {
     else
         # A power data file that is not listed above (e.g. self-generated with Cloud Energy) is used as is.
         # Only the embodied carbon has no machine specific values, so the default ones below are used
-        if [[ "$machine_power_data" != 'default.sh' && -f "$(dirname "$0")/../machine-power-data/${machine_power_data}" ]]; then
+        # The file name must be a plain file name in machine-power-data/ (no / or ..), as the file is sourced later
+        local file_name_regex='^[A-Za-z0-9_-][A-Za-z0-9._-]*[.]sh$'
+        if [[ "$machine_power_data" != 'default.sh' && "$machine_power_data" =~ $file_name_regex && -f "$(dirname "$0")/../machine-power-data/${machine_power_data}" ]]; then
             echo "⚠️ Using custom power data ${machine_power_data}. Embodied carbon uses generic default values for this machine" >&2
             [ -n "$GITHUB_STEP_SUMMARY" ] && echo "⚠️ Using custom power data ${machine_power_data}. Embodied carbon uses generic default values for this machine" >> $GITHUB_STEP_SUMMARY
+            # The file name tells the API and dashboard which custom power data was used, instead of 'unknown'
+            add_var 'ECO_CI_MODEL_NAME' "custom_${machine_power_data%.sh}";
         else
             echo "⚠️ Unknown model ${model_name} for estimation, will use default model ... This will likely produce very unaccurate results!" >&2
             [ -n "$GITHUB_STEP_SUMMARY" ] && echo "⚠️ Unknown model ${model_name} for estimation, will use default model ... This will likely produce very unaccurate results!" >> $GITHUB_STEP_SUMMARY
             add_var 'ECO_CI_MACHINE_POWER_DATA' 'default.sh';
+            add_var 'ECO_CI_MODEL_NAME' 'unknown';
         fi
 
         # we use a default configuration here from https://datavizta.boavizta.org/serversimpact
         add_var 'ECO_CI_SCI_M' 800.3;
         # we use 4 years - 1*60*60*24*365*4 =
         add_var 'ECO_CI_SCI_USAGE_DURATION' 126144000
-        add_var 'ECO_CI_MODEL_NAME' 'unknown';
     fi
 }
