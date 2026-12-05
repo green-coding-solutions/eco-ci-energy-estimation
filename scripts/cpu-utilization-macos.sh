@@ -2,7 +2,10 @@
 # By ChatGPT and masterfully adapted by Arne Tarara. No rights reserved :)
 
 iostat -w 1 -n 0 | awk -v date_cmd="gdate +%s%N" '
-NR > 3 { # skips first 3 rows, which contain header data and first average-only measurement
+# Skips the first 3 rows, which contain header data and the first average-only measurement (since boot).
+# iostat reprints its two header rows every 20 rows ("cpu load average" / "us sy id 1m 5m 15m").
+# These are skipped by requiring a number in the idle column. Otherwise they would be read as 100% CPU utilization
+NR > 3 && $3 ~ /^[0-9]+(\.[0-9]+)?$/ {
     # Extract user, system, and idle CPU percentages
     user = $1
     sys = $2
