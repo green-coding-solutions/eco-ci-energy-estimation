@@ -146,8 +146,8 @@ jobs:
             exit 1
           fi
 
-      # The sampler writes one value per second. Without a pause the final lap has no data
-      # and is skipped ("no data was collected since last call"), so the lap count check below would fail
+      # The sampler writes one value per second. Without a pause the final lap has no data of its own
+      # and is only estimated with the last known CPU utilization. The pause makes it a real measurement
       - name: Wait before the final step
         run: sleep 2
 

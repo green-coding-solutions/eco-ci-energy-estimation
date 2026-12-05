@@ -106,6 +106,18 @@ function make_measurement() {
     # calculate step times now. not earlier. to make all calculations after all capturing
     read step_time_s step_time_s_int step_time_difference <<<  $(echo "$step_time_us 1000000 $current_step_captured_duration" | awk '{printf "%.2f %d %.9f", $1 / $2, int($1 / $2), ($1 / $2) - $3}')
 
+    # A lap shorter than the sampling interval of 1 s has no data points. Instead of skipping it (which would drop its label
+    # and count its time in the next lap), it is estimated with the last known CPU utilization of the run.
+    # A data point with a duration of 0 is added, so that the backfill below fills the whole lap with this utilization
+    if [[ $captured_datapoints -eq 0 && -s /tmp/eco-ci/cpu-util-total.txt ]]; then
+        local last_known_utilization
+        read _ last_known_utilization <<< "$(tail -n 1 /tmp/eco-ci/cpu-util-total.txt)"
+        echo "0 ${last_known_utilization}" > /tmp/eco-ci/cpu-util-temp.txt
+        captured_datapoints=1
+        ECO_CI_STEP_NOTE="Lap was shorter than the sampling interval of 1 s. Estimated with the last known CPU utilization of ${last_known_utilization} %"
+        echo "Warning - ${ECO_CI_STEP_NOTE}" >&2
+    fi
+
     if [[ $captured_datapoints -gt 0 ]]; then
         if [[ $captured_datapoints -lt $(($step_time_s_int - 1)) ]]; then # one datapoint might be missing due to the fact that we need to wait for one tick
             ECO_CI_STEP_NOTE="Missing data points. Expected ${step_time_s_int} (-1) but got ${captured_datapoints} - Data will be backfilled"
@@ -264,7 +276,12 @@ function make_measurement() {
         source "$(dirname "$0")/setup.sh" lap_measurement
 
     else
-        echo "Skipping measurement as no data was collected since last call"
+        # Only happens if no CPU utilization is known at all yet (first lap right after a short start-measurement)
+        echo "Warning - Skipping measurement '${label}' as no data was collected yet. Its time is counted in the next measurement" >&2
+        # if instead of &&: as last command of the function a false test would return 1 and fail the step under set -e
+        if [ -n "$GITHUB_STEP_SUMMARY" ]; then
+            echo "⚠️ Warning - Skipping measurement '${label}' as no data was collected yet. Its time is counted in the next measurement" >> $GITHUB_STEP_SUMMARY
+        fi
     fi
  }
 
