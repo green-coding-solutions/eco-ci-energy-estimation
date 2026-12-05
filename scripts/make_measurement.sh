@@ -101,7 +101,7 @@ function make_measurement() {
 
     # check wc -l of cpu-util is greater than 0
     local captured_datapoints=$(wc -l < /tmp/eco-ci/cpu-util-temp.txt)
-    local current_step_captured_duration=$(awk '{sum+=$1} END {print sum}' /tmp/eco-ci/cpu-util-temp.txt)
+    local current_step_captured_duration=$(awk '{sum+=$1} END {printf "%.9f", sum}' /tmp/eco-ci/cpu-util-temp.txt)
 
     # calculate step times now. not earlier. to make all calculations after all capturing
     read step_time_s step_time_s_int step_time_difference <<<  $(echo "$step_time_us 1000000 $current_step_captured_duration" | awk '{printf "%.2f %d %.9f", $1 / $2, int($1 / $2), ($1 / $2) - $3}')
@@ -135,7 +135,7 @@ function make_measurement() {
 
 
         local cpu_avg=$(awk '{ weighted_total += ($1 * $2); total_time += $1 } END { print weighted_total/total_time }' /tmp/eco-ci/cpu-util-temp.txt)
-        local step_energy=$(awk '{sum+=$1} END {print sum}' /tmp/eco-ci/energy-step.txt)
+        local step_energy=$(awk '{sum+=$1} END {printf "%.9f", sum}' /tmp/eco-ci/energy-step.txt)
         local power_avg=$(echo "$step_energy $step_time_s" | awk '{printf "%.2f", ($2 > 0 ? $1 / $2 : 0) }')
 
         add_var "ECO_CI_MEASUREMENT_${ECO_CI_MEASUREMENT_COUNT}_LABEL" "$label"
@@ -248,7 +248,7 @@ function make_measurement() {
 
         local step_time_total_us=$(($(date "+%s%6N") - $(cat /tmp/eco-ci/timer-total.txt)))
         local step_time_total_s=$(echo "$step_time_total_us 1000000" | awk '{printf "%.9f", $1 / $2}')
-        local all_steps_captured_duration=$(awk '{sum+=$1} END {print sum}' /tmp/eco-ci/cpu-util-total.txt)
+        local all_steps_captured_duration=$(awk '{sum+=$1} END {printf "%.9f", sum}' /tmp/eco-ci/cpu-util-total.txt)
 
         # calculate step times now. not earlier. to make all calculations after all capturing
         local overhead_step_time_difference=$(echo "${step_time_total_s} ${all_steps_captured_duration}" | awk '{printf "%.9f", $1 - $2}')

@@ -77,7 +77,7 @@ function display_results {
         return 1
     fi
 
-    local total_energy_with_overhead=$(awk '{sum+=$1} END {print sum}' /tmp/eco-ci/energy-total.txt)
+    local total_energy_with_overhead=$(awk '{sum+=$1} END {printf "%.9f", sum}' /tmp/eco-ci/energy-total.txt)
     local total_time_us_with_overhead=$(($(date "+%s%6N") - $(cat /tmp/eco-ci/timer-total.txt)))
     local total_time_s_with_overhead=$(echo "${total_time_us_with_overhead} 1000000" | awk '{printf "%.2f", $1 / $2}')
 
