@@ -199,9 +199,10 @@ function make_measurement() {
             local energy_uj=$(echo "${step_energy} 1000000" | awk '{printf "%d", $1 * $2}' | cut -d '.' -f 1)
 
             # Split before encoding: replacing the commas in an already encoded string breaks on escaped characters
+            # Empty or whitespace-only tags (e.g. from a trailing comma) are dropped: the API rejects the whole measurement for them
             local tags_as_json_list='[]'
             if [[ "$ECO_CI_FILTER_TAGS" != '' ]]; then # prevent sending [""] array if empty
-              tags_as_json_list=$(single_line "${ECO_CI_FILTER_TAGS}" | jq -Rsc 'split(",")')
+              tags_as_json_list=$(single_line "${ECO_CI_FILTER_TAGS}" | jq -Rsc 'split(",") | map(select(test("[^[:space:]]")))')
             fi
 
 

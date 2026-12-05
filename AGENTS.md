@@ -40,6 +40,7 @@ Integrations:
 - Portability: must run on Linux (x86 and arm), macOS and Alpine.
   - Bash 3.2 must keep working (macOS default / GitHub macOS runners). Bash >= 4 uses associative arrays for the power lookup,
     Bash 3.2 falls back to the slower legacy mode (awk lookup) in `make_measurement.sh`. Keep both branches; do not use Bash 4 only features outside the `BASH_VERSION` checks.
+  - Quotes or backslashes in the replacement of `${var//pattern/replacement}` behave differently in Bash < 4.3 (no quote removal). Put such a replacement in a variable (see `add_var`). `BASH_COMPAT=42 bash script.sh` emulates the old behavior for a quick check.
   - Functions that return a value via stdout (`$(...)`) must write all messages to stderr, otherwise the message becomes part of the value.
   - macOS / Alpine need coreutils for `date "+%s%6N"` (microseconds).
   - Only `curl`, `jq`, `awk`, `date` and `git` (GitLab) are available. No Python / Node dependencies.

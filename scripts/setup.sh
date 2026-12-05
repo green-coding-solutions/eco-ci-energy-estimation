@@ -18,6 +18,12 @@ function start_measurement {
     # Done first, so that it is also stopped if the checks below fail
     end_measurement
 
+    # Checked before the sampler is started, so that an invalid value does not leave it running
+    if [[ "${14}" != 'constant' && "${14}" != 'location-based' ]]; then
+        echo "Eco CI CO2 Calculation Method can only be constant or location based. You provided: ${14}" >&2
+        exit 1
+    fi
+
     # The grid intensity constant ends up unquoted in the JSON payload and in awk calculations.
     # A non-numeric value breaks the payload and silently results in 0 CO2. Checked before anything is started
     local number_regex='^[0-9]+([.][0-9]+)?$'
@@ -96,13 +102,10 @@ function start_measurement {
         get_geoip # will set $ECO_CI_GEO_CITY, $ECO_CI_GEO_LAT, $ECO_CI_GEO_LONG and $ECO_CI_GEO_IP
         read_vars # reload set vars
         get_carbon_intensity # will set $ECO_CI_CO2I
-    elif [[ "${ECO_CI_CO2_CALCULATION_METHOD}" == 'constant' ]]; then
+    else # constant (validated at the beginning)
         echo "Using constant for CO2 grid intensity: ${ECO_CI_CO2_GRID_INTENSITY_CONSTANT}"
         add_var 'ECO_CI_CO2I' "$ECO_CI_CO2_GRID_INTENSITY_CONSTANT"
         add_var 'ECO_CI_GEO_CITY' "CONSTANT"
-    else
-        echo "Eco CI CO2 Calculation Method can only be constant or location based. You provided: ${ECO_CI_CO2_CALCULATION_METHOD}" >&2
-        exit 1
     fi
 
     # Get OS name and CPU arch from the runner

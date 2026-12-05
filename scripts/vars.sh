@@ -10,8 +10,11 @@ function add_var() {
         touch $var_file
     fi
     # The value is written single quoted and the file is sourced later. So every ' in the value
-    # must be escaped as '\'' (close quote, escaped quote, reopen quote), otherwise the file breaks
-    value="${value//\'/\'\\\'\'}"
+    # must be escaped as '\'' (close quote, escaped quote, reopen quote), otherwise the file breaks.
+    # The replacement comes from a variable: a literal one is only quote-removed by Bash >= 4.3,
+    # so Bash 3.2 (macOS) would write broken escapes
+    local escaped_quote="'\\''"
+    value="${value//\'/$escaped_quote}"
     echo "${key}='${value}'" >> /tmp/eco-ci/vars.sh
 }
 

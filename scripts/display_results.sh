@@ -151,11 +151,13 @@ function display_results {
 
     local repo_enc=$( echo "${ECO_CI_REPOSITORY}" | jq -Rr @uri)
     local branch_enc=$( echo "${ECO_CI_BRANCH}" | jq -Rr @uri)
+    # Not always a plain ID: Jenkins passes the job URL (e.g. https://jenkins/job/my%20job/)
+    local workflow_enc=$( echo "${ECO_CI_WORKFLOW_ID}" | jq -Rr @uri)
 
     if [[ "$ECO_CI_SOURCE" == 'gitlab' && "${ECO_CI_SEND_DATA}" == 'true' ]]; then
         # GitLab annotations report (artifacts:reports:annotations). Shows a link to the dashboard on the job page.
         # The dashboard only has data if it was sent, so the file is only written then.
-        jq -n --arg url "${ECO_CI_DASHBOARD_URL}/ci.html?repo=${repo_enc}&branch=${branch_enc}&workflow=${ECO_CI_WORKFLOW_ID}" \
+        jq -n --arg url "${ECO_CI_DASHBOARD_URL}/ci.html?repo=${repo_enc}&branch=${branch_enc}&workflow=${workflow_enc}" \
             '{eco_ci: [{external_link: {label: "Eco CI Energy and CO2 Dashboard", url: $url}}]}' > "${tmp_dir}/annotations.json"
     fi
 
@@ -189,8 +191,8 @@ function display_results {
             local random_number=$((RANDOM % 1000000000 + 1))
             echo "<hr>" | tee -a $output $output_pr
             echo "Total cost of whole PR so far: <br><br>" | tee -a $output $output_pr
-            echo "<a href='${ECO_CI_DASHBOARD_URL}/ci.html?repo=${repo_enc}&branch=${branch_enc}&workflow=${ECO_CI_WORKFLOW_ID}'><img src='${ECO_CI_API_ENDPOINT_BADGE_GET}?repo=${repo_enc}&branch=${branch_enc}&workflow=${ECO_CI_WORKFLOW_ID}&mode=totals&metric=energy#${random_number}'></a>" | tee -a $output $output_pr
-            echo "<a href='${ECO_CI_DASHBOARD_URL}/ci.html?repo=${repo_enc}&branch=${branch_enc}&workflow=${ECO_CI_WORKFLOW_ID}'><img src='${ECO_CI_API_ENDPOINT_BADGE_GET}?repo=${repo_enc}&branch=${branch_enc}&workflow=${ECO_CI_WORKFLOW_ID}&mode=totals&metric=carbon#${random_number}'></a>" | tee -a $output $output_pr
+            echo "<a href='${ECO_CI_DASHBOARD_URL}/ci.html?repo=${repo_enc}&branch=${branch_enc}&workflow=${workflow_enc}'><img src='${ECO_CI_API_ENDPOINT_BADGE_GET}?repo=${repo_enc}&branch=${branch_enc}&workflow=${workflow_enc}&mode=totals&metric=energy#${random_number}'></a>" | tee -a $output $output_pr
+            echo "<a href='${ECO_CI_DASHBOARD_URL}/ci.html?repo=${repo_enc}&branch=${branch_enc}&workflow=${workflow_enc}'><img src='${ECO_CI_API_ENDPOINT_BADGE_GET}?repo=${repo_enc}&branch=${branch_enc}&workflow=${workflow_enc}&mode=totals&metric=carbon#${random_number}'></a>" | tee -a $output $output_pr
         fi
     else
         echo '❌ CO2 Data:' | tee -a $output $output_pr
@@ -198,7 +200,7 @@ function display_results {
     fi
 
     if [[ "${ECO_CI_SEND_DATA}" == 'true' && "${display_badge}" == 'true' ]]; then
-        echo -e "\nBadges for your README.md - See: [GMT CI Dashboard](${ECO_CI_DASHBOARD_URL}/ci.html?repo=${repo_enc}&branch=${branch_enc}&workflow=${ECO_CI_WORKFLOW_ID})" >> $output
+        echo -e "\nBadges for your README.md - See: [GMT CI Dashboard](${ECO_CI_DASHBOARD_URL}/ci.html?repo=${repo_enc}&branch=${branch_enc}&workflow=${workflow_enc})" >> $output
     fi
 
     if [[ "${ECO_CI_JSON_OUTPUT}" == 'true' ]]; then

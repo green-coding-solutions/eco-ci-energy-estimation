@@ -162,7 +162,7 @@ runs:
         workflow_id=${workflow_id:-"not_set"}
         workflow_name=${workflow_name:-"not_set"}
 
-        ${{github.action_path}}/scripts/setup.sh start_measurement "${MACHINE_POWER_DATA}" "${{ github.run_id }}" "${BRANCH}" "${{ github.repository }}" "$workflow_id" "$workflow_name" "${{ github.sha }}" "github" "${SEND_DATA}" "${FILTER_TYPE}" "${FILTER_PROJECT}" "${FILTER_MACHINE}" "${FILTER_TAGS}" "${CO2_CALCULATION_METHOD}" "${CO2_GRID_INTENSITY_CONSTANT}" "${CO2_GRID_INTENSITY_API_TOKEN}" "${GMT_API_TOKEN}" "${JSON_OUTPUT}" "${API_ENDPOINT_ADD}" "${API_ENDPOINT_BADGE_GET}" "${DASHBOARD_URL}" "${JOB_ID}"
+        "${{ github.action_path }}/scripts/setup.sh" start_measurement "${MACHINE_POWER_DATA}" "${{ github.run_id }}" "${BRANCH}" "${{ github.repository }}" "$workflow_id" "$workflow_name" "${{ github.sha }}" "github" "${SEND_DATA}" "${FILTER_TYPE}" "${FILTER_PROJECT}" "${FILTER_MACHINE}" "${FILTER_TAGS}" "${CO2_CALCULATION_METHOD}" "${CO2_GRID_INTENSITY_CONSTANT}" "${CO2_GRID_INTENSITY_API_TOKEN}" "${GMT_API_TOKEN}" "${JSON_OUTPUT}" "${API_ENDPOINT_ADD}" "${API_ENDPOINT_BADGE_GET}" "${DASHBOARD_URL}" "${JOB_ID}"
 
     - if:  inputs.task == 'get-measurement'
       id: run-lap-model
@@ -190,7 +190,7 @@ runs:
         DISPLAY_UNIT: ${{ inputs.display-unit }}
         PR_COMMENT: ${{ inputs.pr-comment }}
       run: |
-        ${{github.action_path}}/scripts/display_results.sh display_results "${DISPLAY_TABLE}" "${DISPLAY_BADGE}" "${DISPLAY_UNIT}"
+        "${{ github.action_path }}/scripts/display_results.sh" display_results "${DISPLAY_TABLE}" "${DISPLAY_BADGE}" "${DISPLAY_UNIT}"
         cat "/tmp/eco-ci/output.txt" >> $GITHUB_STEP_SUMMARY
         total_data_file="/tmp/eco-ci/total-data.json"
         if [[ -e $total_data_file ]]; then
