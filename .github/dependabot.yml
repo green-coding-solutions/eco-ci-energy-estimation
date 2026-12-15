@@ -9,3 +9,5 @@ updates:
     directory: "/.github/workflows" # Location of package manifests
     schedule:
       interval: "weekly"
+    ignore:
+      - dependency-name: "green-coding-solutions/eco-ci-energy-estimation"
